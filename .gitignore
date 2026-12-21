@@ -1,0 +1,21 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*firebase*.json
+*service-account*.json
+
+# Local notes and OS files
+CONTEXT/*
+desktop.ini
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+node_modules/
+dist/
+.wrangler/
