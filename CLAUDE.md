@@ -26,6 +26,15 @@ This project is for India AI Open, Round 2, by AccioJob. AI agents are allowed, 
 - You may write boilerplate and other uninteresting parts, once I've agreed.
 - Go slowly: one small change at a time. Explain what it does and why, then check that I've followed before the next one.
 
+## HANDBOOK.md: our memory
+I clear context often, so `HANDBOOK.md` in the repo root must hold everything needed to continue.
+- At the start of a session, read it first, then only the PRD sections the current task needs.
+- Update it whenever we decide something, try something (whether it worked or failed), finish a step, or leave a question open. You don't need to ask before updating this file.
+- Record the reason for each decision and what we rejected, so we don't discuss it again.
+- Keep "Where we are" current. Keep entries short, and point to the PRD instead of copying it.
+- `docs/PRD.md` says what to build. If the two disagree, tell me.
+- Never put secrets, keys or personal details in it. The repo is public.
+
 ## Debugging
 - Work through it with me: what you observe, likely causes, and how to check each one.
 - Agree on the fix with me before applying it.
