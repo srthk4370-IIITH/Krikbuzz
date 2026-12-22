@@ -433,14 +433,14 @@ services:
 docker compose -f docker-compose.dev.yml up -d
 cd backend
 uv run python -m app.run          # ROLE=all from .env: everything in one process
-cd ../frontend && npm run dev     # Vite proxies /api and /ws to localhost:8000
+cd ../frontend && npm run dev     # Vite proxies /api and /ws to 127.0.0.1:8000
 ```
 
 Vite proxy, so the browser sees one address in development too:
 
 ```ts
 // vite.config.ts (part)
-server: { proxy: { "/api": "http://localhost:8000", "/ws": { target: "ws://localhost:8000", ws: true } } }
+server: { proxy: { "/api": "http://127.0.0.1:8000", "/ws": { target: "ws://127.0.0.1:8000", ws: true } } }
 ```
 
 Use a **separate Firebase project for development** if you can, so test users don't mix with real ones.
@@ -1754,10 +1754,10 @@ ROLE=all                         # api | simulator | worker | all
 BACKEND_ID=local                 # unique per backend container
 DATABASE_URL=postgres://user:pass@host:5432/postgres
 DB_POOL_MAX=4
-REDIS_URL=redis://localhost:6379/0   # redis://redis:6379/0 on the VM; hosted URL on Render. Empty = in-memory bus (tests)
+REDIS_URL=redis://127.0.0.1:6379/0   # redis://redis:6379/0 on the VM; hosted URL on Render. Empty = in-memory bus (tests)
 INTERNAL_KEY=change-me               # shared secret for /internal
-INGEST_URL=http://localhost:8000     # simulator → ingest (Caddy :8081 in production)
-SIMULATOR_CONTROL_URL=http://localhost:8100
+INGEST_URL=http://127.0.0.1:8000     # simulator → ingest (Caddy :8081 in production)
+SIMULATOR_CONTROL_URL=http://127.0.0.1:8100
 FIREBASE_CREDENTIALS_JSON=           # whole service-account JSON on one line
 FIREBASE_WEB_API_KEY=
 OPENAI_API_KEY=
@@ -1961,7 +1961,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
-| ☐ 1.1 | Folders, `.env.example`, `docker-compose.dev.yml`; start Postgres and Redis in WSL | C | 5, 6.3, 21.1 | Windows reaches both at `localhost` |
+| ☑ 1.1 | Folders, `.env.example`, `docker-compose.dev.yml`; start Postgres and Redis in WSL | C | 5, 6.3, 21.1 | Windows reaches both at `127.0.0.1` |
 | ☐ 1.2 | `engine/types.py` | S | 8.1 | It imports; Ruff is clean |
 | ☐ 1.3 | `engine/rules.py`: `apply_ball`, `events_for`; `test_rules.py`, `test_numbers.py` | S | 8.2, 8.3, 8.9 | Every row of 8.3 has a passing test |
 | ☐ 1.4 | `odds.py`, `selection.py`, `bowl.py`; `seed_data.json` (C) for real players to test with | S | 7.7, 8.4 to 8.6 | A script plays one full match |

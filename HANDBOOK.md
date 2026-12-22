@@ -12,12 +12,12 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 | | |
 |---|---|
-| **Done** | Discussion, PRD, ARCHITECTURE. Backend and frontend initialized with packages, no app code |
-| **Now** | Saarthak is proofreading the PRD one last time: sections 0 to 3, 8, 10, 11, 25 |
-| **Next** | PRD 25, step 1.1 (Claude: folders, `.env.example`, dev compose), then 1.2 (Saarthak: `types.py`) |
-| **Not committed yet** | `backend/`, `frontend/`, `HANDBOOK.md`, edits to `docs/PRD.md` and `CLAUDE.md` |
+| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend and frontend initialized with packages, no app code |
+| **Just finished** | **PRD 25, step 1.1.** Folders, `.env.example`, `docker-compose.dev.yml`; Postgres and Redis run in WSL and Windows reaches both at `127.0.0.1` |
+| **Next** | Step 1.2: Saarthak writes `engine/types.py` (PRD 8.1). Then 1.3: `rules.py` with tests. Both must be finished today |
+| **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
-**Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan: PRD 25.
+**Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
 
 ---
 
@@ -28,6 +28,36 @@ Live cricket match centre with AI, for India AI Open Round 2 (AccioJob). The spe
 Simulator → Caddy → one backend → **Postgres, then Redis** → both backends → fans. A separate worker reads balls from Postgres for stats, points, commentary and summaries.
 
 **Who writes what:** Saarthak writes the core. Claude guides, reviews, and writes agreed boilerplate. Working rules: `CLAUDE.md`.
+
+---
+
+### How Saarthak wants to work
+
+`CLAUDE.md` has the rules. This is what came up while working together:
+
+- **Goal: win.** Everything is decided up front so that writing code is the easy part. Small details get settled while coding; big changes are not expected.
+- **Don't assume.** Ask when something isn't obvious, but don't ask about what is. Don't overthink, and don't invent facts: check, or say it's unverified.
+- **Be very critical** of the design, then give a clear recommendation. If a new tool doesn't make life easier, say no.
+- **Saarthak writes the core;** Claude gives hints and reviews. Later Claude may fill in bigger chunks, with approval each time.
+- **Keep parts separate.** Each file has one job with little overlap, because that makes the code easier to write.
+- **Follow the spec page exactly.** Page 3 of the handwritten notes is to be ignored.
+- **Think about who tests it:** judges use it normally, so don't over-engineer against extreme use.
+- **Spend no money:** no domain, free plans and free credit only.
+- **Explain in short, plain sentences.** For architecture, use a real drawn diagram, not ASCII.
+- **Experience:** knows Cloudflare; knows of AWS but hasn't used it much; new to Caddy and nginx. Go step by step on 23 Dec.
+- **Context gets cleared often.** This file is the only memory we share, so keep it current.
+- When Saarthak's words could mean two things, check first. Claude once took "Redis on another server" to mean always; it meant only for the Render fallback.
+
+### Things that are easy to get wrong
+
+- After the last ball of innings 1, the state already points at innings 2. Use `state.innings[ball.innings - 1]` for that ball's score and events.
+- Save to Postgres, then publish to Redis. Never the other way round.
+- No `await` between filling a fan's queue and adding it to the live list.
+- FastAPI returns 422 for bad input by default; in our spec 422 means abuse. Return 400 instead.
+- Three strike cases given to Saarthak as practice for `rules.py` (answers not discussed yet):
+  1. Single off the last ball of an over: the same batter faces next (two swaps).
+  2. 50/2 after 7.3 overs, then a wide: 51/2, still 7.3 overs, next delivery is still over 8, ball 4.
+  3. One run completed, non-striker run out, not the end of the over: the new batter takes the non-striker's place, then the ends swap, so the new batter faces.
 
 ---
 
@@ -66,6 +96,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Catch me up | Optional button | Live score always shows first |
 | Frontend | React, Vite, TypeScript, Tailwind, TanStack Query, Zustand; tin scoreboard look | Builds to static files; easy PWA |
 | Bonuses | PWA, then voice Ask, then push | Only after the core works |
+| Local addresses | `127.0.0.1` everywhere, not `localhost` | `localhost` hangs from Windows into WSL. Rejected changing WSL networking: it affects other WSL work |
 
 ---
 
@@ -79,10 +110,13 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 22 Dec | Checked the contest rules page about hosting (Saarthak) | Nothing new |
 | 22 Dec | Reread the whole PRD for gaps | Found 8 problems and 3 undecided details. All settled and applied to the PRD |
 | 22 Dec | Checked the roadmap | Added missing steps (templates, watchdog, CI, read endpoints, frontend setup), moved moderation before signup and chat to 24 Dec, added owners and sections to read |
+| 22 Dec | Step 1.1: folders, env example, dev compose | Imports work, Ruff clean |
+| 22 Dec | Connected from Windows to Postgres and Redis at `localhost` | Failed: timed out. `localhost` tries IPv6 `::1` first, which hangs into WSL (mirrored networking); a plain Python server in WSL hangs too, so not Docker. `127.0.0.1` works with asyncpg and redis-py |
 
 **Local machine notes**
-- Run Docker in the Ubuntu terminal, or as `wsl docker ...`. Keep that terminal open: WSL can stop when idle.
-- Not tested yet: running a container, and reaching it from Windows at `localhost`.
+- Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
+- Start: `wsl docker compose -f docker-compose.dev.yml up -d` from the repo root. Local database: `postgres://postgres:dev@127.0.0.1:5432/krikbuzz`.
+- From Windows, use `127.0.0.1`, not `localhost`, for anything running in WSL.
 
 ---
 
