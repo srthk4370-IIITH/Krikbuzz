@@ -79,22 +79,19 @@ def _pick(weights: dict, rng: Random):
 
 
 def _choose_outcome(inn: InningsState, batter: Player, bowler: Player, rng: Random) -> str:
-    # TODO: get the weights from outcome_weights (over is inn.current_over)
-    # TODO: return one of them with _pick
-    raise NotImplementedError
+    return _pick(outcome_weights(batter, bowler, inn.current_over, inn.required_rate), rng)
 
 
 def _no_ball_runs(rng: Random) -> int:
     """Runs off the bat on a no-ball."""
-    # TODO: one line, with _pick and NO_BALL_RUNS
-    raise NotImplementedError
+    return _pick(NO_BALL_RUNS, rng)
 
 
 def _choose_wicket_type(bowler: Player, rng: Random) -> str:
-    # TODO: copy WICKET_TYPES (never change the constant itself)
-    # TODO: if the bowler's bowl_style is not in SPIN, remove "stumped"
-    # TODO: return one with _pick
-    raise NotImplementedError
+    wt = WICKET_TYPES.copy()
+    if bowler.bowl_style not in SPIN:
+        wt.pop("stumped")
+    return _pick(wt, rng)
 
 
 def _choose_fielder(
@@ -104,26 +101,33 @@ def _choose_fielder(
     team = batting_order(state, inn.bowling_team)
     keeper = next(p for p in team if p.role == "keeper")
 
-    # TODO: bowled or lbw:  return None
-    # TODO: stumped:        return the keeper's id
-    # TODO: caught:         1 time in 4 (rng.random() < 0.25) return the keeper's id
-    # TODO: otherwise:      rng.choice of the team without the keeper and the bowler,
-    #                       so we never print "c Menon b Menon"
-    raise NotImplementedError
+    if wicket_type == "bowled" or wicket_type == "lbw":
+        return None
+
+    if wicket_type == "stumped":
+        return keeper.id
+    if wicket_type == "caught" and rng.random() < 0.25:
+        return keeper.id
+
+    # Never the bowler, so we don't print "c Menon b Menon"
+    others = [p for p in team if p.id not in (keeper.id, bowler.id)]
+    return rng.choice(others).id
 
 
 def _run_out(inn: InningsState, rng: Random) -> tuple[int, int]:
     """(runs completed, id of the batter who is out)."""
-    # TODO: runs are 0 or 1; the batter is the striker or non-striker. Both 50/50
-    raise NotImplementedError
+    return rng.choice((0, 1)), rng.choice((inn.striker, inn.non_striker))
 
 
 def _choose_shot(
     outcome: str, runs_bat: int, wicket_type: str | None, rng: Random
 ) -> tuple[int | None, int | None]:
     """(shot, zone) for the drawing of the field. A zone needs the ball to be hit."""
-    # TODO: wide, bowled, lbw or stumped:  return None, None
-    # TODO: no runs and no wicket:         return DEFEND, None
-    # TODO: otherwise: rng.choice a shot from SHOT_ZONES, then a zone for that shot.
-    #       For a six, choose only from PULL, SWEEP, FLICK and LOFT
-    return None, None
+    if outcome == "wide" or wicket_type in ("bowled", "lbw", "stumped"):
+        return None, None
+    if runs_bat == 0 and wicket_type is None:
+        return DEFEND, None
+
+    shots = (PULL, SWEEP, FLICK, LOFT) if runs_bat == 6 else tuple(SHOT_ZONES)
+    shot = rng.choice(shots)
+    return shot, rng.choice(SHOT_ZONES[shot])

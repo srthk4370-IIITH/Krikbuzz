@@ -13,8 +13,8 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend and frontend initialized with packages, no app code |
-| **Just finished** | Steps 1.1 to 1.3: `types.py`, `rules.py` and their tests. Saarthak skimmed them and is committing |
-| **Next** | Step 1.4 (PRD 8.4 to 8.6). Claude made `scripts/seed_data.json`, `scripts/play_match.py` and skeletons with TODOs. Saarthak fills in `selection.py`, then `odds.py`, then `bowl.py`. Done when `uv run python -m scripts.play_match` prints a full match. Don't run `ruff --fix` until the TODOs are done: it removes imports they need |
+| **Just finished** | Steps 1.1 to 1.3 (committed). Step 1.4: `selection.py`, `odds.py`, `bowl.py`; `uv run python -m scripts.play_match [seed]` prints a full match (Saarthak is committing) |
+| **Next** | Step 1.5: `fixtures.py` and `scorecard.py` (PRD 8.7, 8.8). Then 1.6: the 1,000-match test, plus tests for the 1.4 files, which Claude writes |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -102,6 +102,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | `how_out` text | Scorecard style: `c Menon b Rawat`, `b Rawat`, `lbw b Rawat`, `st Menon b Rawat`, `run out (Menon)` | Type alone can't show who took the wicket |
 | Keeper | `Player.role` added (batter, bowler, allrounder, keeper) | `bowl.py` needs the keeper for stumpings and catches |
 | Caught fielder | Never the bowler | Avoids "c Menon b Menon" |
+| Next bowler | Only roles `bowler` and `allrounder` (7 per team; batters who can bowl never do). One weighted pick, weight = `bowl_skill * overs_left` (Saarthak's idea) | Rejected "most overs left first": every bowler got 2 or 3 overs. Still can't get stuck: with 6 bowlers, the other five hold 20 overs and only 19 are gone before over 20. With 5 it can |
 
 ---
 
@@ -120,6 +121,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 22 Dec | Checked `rules.py` with a throwaway script | Every row of PRD 8.3, the three strike cases, all out, tie, win on a wide and 1,000 random matches pass. |
 | 22 Dec | Wrote `test_rules.py` and `test_numbers.py` | All pass. Also broke copies of `rules.py` in 12 ways to see if the tests notice; one was missed, so the all-out test was tightened. Run: `uv run pytest tests/unit -q` from `backend/` |
 | 22 Dec | Filled in the 1.4 TODOs on a throwaway copy, 600 matches | Works. Innings 1 averages 162, 6 wickets; no bowler over 4 overs |
+| 22 Dec | Tried the new next-bowler formula with the real `odds.py` and `bowl.py`, 500 matches | Innings 1 averages 160, 6.2 wickets. 13% of bowlers bowl 4 overs (was 0). 6 bowlers: stuck 0 of 1,500 innings; 5 bowlers: 223 |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
@@ -132,7 +134,6 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 
 Nothing here blocks the engine.
 
-- For 1.6: "most overs left first" (PRD 8.6) spreads the overs over all 8 bowlers, so the best ones bowl only 2 or 3. Safe but less realistic. Change it?
 - Redis Cloud, only if we use Render: check the region. Traffic limits (about 5 GB a month, 100 operations a second) come from third-party pages, so check those too.
 - Supabase: check that Pool Size is 15.
 - More to test early: PRD 28.2.

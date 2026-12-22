@@ -27,21 +27,31 @@ def outcome_weights(
 
 def _adjust_for_skill(weights: dict[str, float], batter: Player, bowler: Player) -> None:
     """A better batter hits more boundaries and gets out less."""
-    # TODO: edge = (bat_skill - bowl_skill) / 100
-    # TODO: four and six:  multiply by (1 + 0.6 * edge)
-    # TODO: wicket:        multiply by (1 - 0.6 * edge)
-    # TODO: dot:           multiply by (1 - 0.25 * edge)
+    edge = (batter.bat_skill - bowler.bowl_skill) / 100
+    weights["four"] = weights["four"] * (1 + 0.6*edge)
+    weights["six"] = weights["six"] * (1 + 0.6*edge)
+    weights["wicket"] *= 1 - 0.6 * edge
+    weights["dot"] *= 1 - 0.25 * edge
 
 
 def _adjust_for_phase(weights: dict[str, float], over: int) -> None:
     """Powerplay, middle overs and death overs."""
-    # TODO: overs 1 to 6:    four * 1.2, six * 0.9
-    # TODO: overs 7 to 15:   one * 1.1, four * 0.8
-    # TODO: overs 16 to 20:  six * 1.8, four * 1.2, wicket * 1.5, dot * 0.85
+    if over >= 1 and over <= 6:
+        weights["four"] *= 1.2
+        weights["six"] *= 0.9
+    elif over <= 15:
+        weights["one"] *= 1.1
+        weights["four"] *= 0.8
+    else:
+        weights["six"] *= 1.8
+        weights["four"] *= 1.2
+        weights["wicket"] *= 1.5
+        weights["dot"] *= 0.85
 
 
 def _adjust_for_chase(weights: dict[str, float], required_rate: float) -> None:
     """A steep chase means more risk: more boundaries and more wickets."""
-    # TODO: pressure = required_rate / 8, kept between 0.6 and 1.8 (use min and max)
-    # TODO: four and six:  multiply by pressure
-    # TODO: wicket:        multiply by (1 + 0.7 * (pressure - 1))
+    pressure = min(max(0.6, required_rate / 8), 1.8)
+    weights["four"] *= pressure
+    weights["six"] *= pressure
+    weights["wicket"] *= 1 + 0.7 * (pressure - 1)
