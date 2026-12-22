@@ -1975,7 +1975,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
-| ☐ 2.1 | `main.py`, `errors.py`, `logging.py`, `GET /api/health` | B | 13.1, 23 | Health returns 200; bad input returns 400, not 422 |
+| ☑ 2.1 | `main.py`, `errors.py`, `logging.py`, `GET /api/health` | B | 13.1, 23 | Health returns 200; bad input returns 400, not 422 |
 | ☐ 2.2 | `bus.py`, then ingest | S | 10, 11.8 | The same ball sent twice makes one row |
 | ☐ 2.3 | Template lines (C), `messages.py`, `window.py`, `state.py`, `listener.py`, `hub.py`, `/ws` | S | 8.10, 11 | A test client gets balls, and gets missed ones after reconnecting |
 | ☐ 2.4 | Simulator loop, client, `watchdog.py` | S | 9 | Kill and restart it: the match continues |

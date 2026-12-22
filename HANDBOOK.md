@@ -8,14 +8,14 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 ## 1. Where we are
 
-**Updated:** Tue 22 Dec 2026
+**Updated:** Wed 23 Dec 2026
 
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend and frontend initialized with packages, no app code |
-| **Just finished** | Steps 1.1 to 1.5: the engine is complete, 95 tests, committed |
-| **In progress** | Step 1.7. `models.py`, `config.py`, `db.py`, `scripts/seed.py` and `.env` are done. Now Saarthak runs `tortoise init`, `makemigrations`, `migrate` and the seed locally, commits (with `backend/migrations/`), then repeats `migrate` and the seed on Supabase. He is new to settings, connection pools and ORMs: explain the idea before the code. Step 1.6 stays unticked: 20 matches for now, no tuning script |
-| **After that** | 23 Dec, step 2.1 (PRD 25) |
+| **Just finished** | Step 2.1: `errors.py`, `logging.py`, `main.py`, `GET /api/health`. Checked by hand with a throwaway script; no tests in the repo yet (Claude offered: health, 400, 404, 500). 1.7 is done locally, Supabase waits for 2.8. 1.6 stays unticked: 20 matches for now, no tuning script |
+| **Next** | Step 2.2: `bus.py`, then ingest (PRD 10, 11.8). A core part, so Saarthak writes it. What works for him: explain the idea, then a skeleton with IDEA, EXAMPLE (same syntax, other topic) and TODO comments |
+| **After that** | 2.3 to 2.8. They were planned for 23 Dec, including the AWS deployment, so the plan is tight: rework the order with Saarthak first |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -54,6 +54,7 @@ Simulator → Caddy → one backend → **Postgres, then Redis** → both backen
 - After the last ball of innings 1, the state already points at innings 2. Use `state.innings[ball.innings - 1]` for that ball's score and events.
 - Save to Postgres, then publish to Redis. Never the other way round.
 - No `await` between filling a fan's queue and adding it to the live list.
+- `Tortoise.init` needs `_enable_global_fallback=True`, or database calls inside requests fail with "No TortoiseContext is currently active".
 - FastAPI returns 422 for bad input by default; in our spec 422 means abuse. Return 400 instead.
 - Three strike cases given to Saarthak as practice for `rules.py` (answers not discussed yet):
   1. Single off the last ball of an over: the same batter faces next (two swaps).
@@ -109,6 +110,9 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | `matches.current_loop_id` | A plain int, not a foreign key | `loops` already points at `matches`; Tortoise's migration fails on two tables that point at each other |
 | Foreign keys | `RESTRICT`, no reverse names | Tortoise's default, CASCADE, would delete all balls with a match |
 | `reports`, `push_subscriptions` | Not in `models.py` yet | PRD 7.3 lists them as later features. Add with a new migration |
+| Supabase | Set up when we deploy (2.8), not in 1.7 | Saarthak: more efficient. Then run `migrate` and the seed there; 1.7 is ticked only after that |
+| Unexpected crash | 500 `INTERNAL_ERROR`, caught in the request id middleware, not in a FastAPI handler | FastAPI's handler for `Exception` runs outside our middleware, so the browser would get no CORS headers. The PRD has no code for 500 |
+| Access logs | Off; `httpx` and `httpx2` only log warnings | Health checks would flood the logs, and httpx logs addresses that contain the Firebase key |
 | Next bowler | Only roles `bowler` and `allrounder` (7 per team; batters who can bowl never do). One weighted pick, weight = `bowl_skill * overs_left` (Saarthak's idea) | Rejected "most overs left first": every bowler got 2 or 3 overs. Still can't get stuck: with 6 bowlers, the other five hold 20 overs and only 19 are gone before over 20. With 5 it can |
 
 ---
@@ -131,6 +135,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 22 Dec | Tried the new next-bowler formula with the real `odds.py` and `bowl.py`, 500 matches | Innings 1 averages 160, 6.2 wickets. 13% of bowlers bowl 4 overs (was 0). 6 bowlers: stuck 0 of 1,500 innings; 5 bowlers: 223 |
 | 22 Dec | Tests for `odds`, `selection`, `bowl`, `fixtures`, `scorecard` and full matches | 95 pass in under a second. Broke copies in 12 more ways: 11 caught, the other changes nothing (weight 0 already blocks that bowler) |
 | 22 Dec | Tried `models.py` with a filled-in copy of `config`, `db` and `seed`, on a temporary local database | Works: one migration, "No changes detected" after it, seeding twice is safe, a full match saved and rebuilt is identical. Found on the way: never use `generated=False` (each `makemigrations` then drops and recreates the id); composite indexes need column names (`match_id`, not `match`); Tortoise does not index foreign keys by default |
+| 23 Dec | Tested 2.1 with real and failing routes | 200, 400, 404, 405, 429 and 500 all have our shape, a request id and CORS headers. With Postgres off, a request fails after about 2 s with a 500, and health still answers |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.

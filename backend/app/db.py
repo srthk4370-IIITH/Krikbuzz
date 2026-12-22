@@ -32,7 +32,9 @@ TORTOISE_ORM = {
 
 async def init_db() -> None:
     """Open the connection pool. Call once when a process starts."""
-    await Tortoise.init(config=TORTOISE_ORM)
+    # Without the fallback, only this task could use the connection,
+    # and FastAPI handles every request in a different task
+    await Tortoise.init(config=TORTOISE_ORM, _enable_global_fallback=True)
 
 
 async def close_db() -> None:
