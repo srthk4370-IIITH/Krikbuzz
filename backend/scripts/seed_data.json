@@ -1,0 +1,42 @@
+{
+  "teams": [
+    {"id": 1, "name": "Chai Tapri Chargers", "short_name": "CTC"},
+    {"id": 2, "name": "Gali No. 7 Gladiators", "short_name": "GNG"},
+    {"id": 3, "name": "Terrace Tigers", "short_name": "TT"}
+  ],
+  "players": [
+    {"id": 1, "name": "Arjun Rawat", "team": "CTC", "role": "batter", "batting_order": 1, "bat_hand": "right", "bowl_style": null, "bat_skill": 84, "bowl_skill": 10, "quirk": "taps the bat three times before every ball"},
+    {"id": 2, "name": "Imran Qureshi", "team": "CTC", "role": "batter", "batting_order": 2, "bat_hand": "left", "bowl_style": null, "bat_skill": 79, "bowl_skill": 12, "quirk": "hums old film songs between deliveries"},
+    {"id": 3, "name": "Devansh Kulkarni", "team": "CTC", "role": "batter", "batting_order": 3, "bat_hand": "right", "bowl_style": "offspin", "bat_skill": 82, "bowl_skill": 38, "quirk": "once hit a six into a moving milk van"},
+    {"id": 4, "name": "Sameer Bhatt", "team": "CTC", "role": "keeper", "batting_order": 4, "bat_hand": "right", "bowl_style": null, "bat_skill": 74, "bowl_skill": 5, "quirk": "keeps wicket in a lucky pair of patched gloves"},
+    {"id": 5, "name": "Tenzin Lepcha", "team": "CTC", "role": "allrounder", "batting_order": 5, "bat_hand": "left", "bowl_style": "medium", "bat_skill": 70, "bowl_skill": 66, "quirk": "learned to bat on a sloping hill road"},
+    {"id": 6, "name": "Rohan Dsouza", "team": "CTC", "role": "allrounder", "batting_order": 6, "bat_hand": "right", "bowl_style": "legspin", "bat_skill": 64, "bowl_skill": 70, "quirk": "practises leg breaks with an orange"},
+    {"id": 7, "name": "Farhan Ansari", "team": "CTC", "role": "allrounder", "batting_order": 7, "bat_hand": "right", "bowl_style": "fast", "bat_skill": 52, "bowl_skill": 73, "quirk": "starts every run-up from a chalk mark shaped like a star"},
+    {"id": 8, "name": "Vikrant Solanki", "team": "CTC", "role": "bowler", "batting_order": 8, "bat_hand": "right", "bowl_style": "offspin", "bat_skill": 36, "bowl_skill": 76, "quirk": "runs the tea stall the team is named after"},
+    {"id": 9, "name": "Joseph Kurian", "team": "CTC", "role": "bowler", "batting_order": 9, "bat_hand": "left", "bowl_style": "leftspin", "bat_skill": 28, "bowl_skill": 78, "quirk": "never bowls without a full-sleeved sweater"},
+    {"id": 10, "name": "Harpreet Gill", "team": "CTC", "role": "bowler", "batting_order": 10, "bat_hand": "right", "bowl_style": "fast", "bat_skill": 22, "bowl_skill": 83, "quirk": "broke two streetlights with bouncers as a child"},
+    {"id": 11, "name": "Manoj Tirkey", "team": "CTC", "role": "bowler", "batting_order": 11, "bat_hand": "right", "bowl_style": "medium", "bat_skill": 14, "bowl_skill": 77, "quirk": "has bowled the last over in nine local finals"},
+    {"id": 12, "name": "Nikhil Saxena", "team": "GNG", "role": "batter", "batting_order": 1, "bat_hand": "right", "bowl_style": null, "bat_skill": 81, "bowl_skill": 8, "quirk": "always walks out to bat left foot first"},
+    {"id": 13, "name": "Yusuf Pathania", "team": "GNG", "role": "batter", "batting_order": 2, "bat_hand": "left", "bowl_style": null, "bat_skill": 83, "bowl_skill": 10, "quirk": "learned the pull shot against a boundary wall in a narrow lane"},
+    {"id": 14, "name": "Aditya Deshmukh", "team": "GNG", "role": "batter", "batting_order": 3, "bat_hand": "right", "bowl_style": "medium", "bat_skill": 80, "bowl_skill": 40, "quirk": "keeps a notebook on every bowler in the league"},
+    {"id": 15, "name": "Karan Oberoi", "team": "GNG", "role": "allrounder", "batting_order": 4, "bat_hand": "right", "bowl_style": "offspin", "bat_skill": 73, "bowl_skill": 65, "quirk": "calls every single at the top of their voice"},
+    {"id": 16, "name": "Lalit Negi", "team": "GNG", "role": "keeper", "batting_order": 5, "bat_hand": "left", "bowl_style": null, "bat_skill": 71, "bowl_skill": 5, "quirk": "talks to the stumps between overs"},
+    {"id": 17, "name": "Pranav Iyengar", "team": "GNG", "role": "allrounder", "batting_order": 6, "bat_hand": "right", "bowl_style": "legspin", "bat_skill": 63, "bowl_skill": 71, "quirk": "solves crosswords while waiting to bat"},
+    {"id": 18, "name": "Wasim Sheikh", "team": "GNG", "role": "allrounder", "batting_order": 7, "bat_hand": "left", "bowl_style": "fast", "bat_skill": 55, "bowl_skill": 72, "quirk": "once took a hat-trick in the rain"},
+    {"id": 19, "name": "Gurdeep Bajwa", "team": "GNG", "role": "bowler", "batting_order": 8, "bat_hand": "right", "bowl_style": "fast", "bat_skill": 34, "bowl_skill": 82, "quirk": "wears two wristbands in the team colours"},
+    {"id": 20, "name": "Biren Thapa", "team": "GNG", "role": "bowler", "batting_order": 9, "bat_hand": "right", "bowl_style": "leftspin", "bat_skill": 27, "bowl_skill": 77, "quirk": "spins a coin while walking back to the mark"},
+    {"id": 21, "name": "Chetan Vaghela", "team": "GNG", "role": "bowler", "batting_order": 10, "bat_hand": "left", "bowl_style": "medium", "bat_skill": 20, "bowl_skill": 75, "quirk": "repairs bats for the whole neighbourhood"},
+    {"id": 22, "name": "Dhruv Mahato", "team": "GNG", "role": "bowler", "batting_order": 11, "bat_hand": "right", "bowl_style": "offspin", "bat_skill": 13, "bowl_skill": 79, "quirk": "has never been hit for six in a final over"},
+    {"id": 23, "name": "Siddharth Nair", "team": "TT", "role": "batter", "batting_order": 1, "bat_hand": "right", "bowl_style": null, "bat_skill": 85, "bowl_skill": 9, "quirk": "grew up hitting straight because the terrace had no sides"},
+    {"id": 24, "name": "Omkar Jadhav", "team": "TT", "role": "batter", "batting_order": 2, "bat_hand": "right", "bowl_style": null, "bat_skill": 78, "bowl_skill": 11, "quirk": "touches the crease with the bat after every run"},
+    {"id": 25, "name": "Rehan Mirza", "team": "TT", "role": "batter", "batting_order": 3, "bat_hand": "left", "bowl_style": "offspin", "bat_skill": 81, "bowl_skill": 36, "quirk": "plays the sweep to almost anything"},
+    {"id": 26, "name": "Anup Chettri", "team": "TT", "role": "keeper", "batting_order": 4, "bat_hand": "right", "bowl_style": null, "bat_skill": 75, "bowl_skill": 5, "quirk": "once caught a ball and a kite in the same over"},
+    {"id": 27, "name": "Varun Shetty", "team": "TT", "role": "allrounder", "batting_order": 5, "bat_hand": "right", "bowl_style": "medium", "bat_skill": 72, "bowl_skill": 67, "quirk": "counts steps aloud during the run-up"},
+    {"id": 28, "name": "Ishaan Bose", "team": "TT", "role": "allrounder", "batting_order": 6, "bat_hand": "left", "bowl_style": "leftspin", "bat_skill": 65, "bowl_skill": 70, "quirk": "bats in a cap, never a helmet, against spin"},
+    {"id": 29, "name": "Tarun Reddy", "team": "TT", "role": "allrounder", "batting_order": 7, "bat_hand": "right", "bowl_style": "fast", "bat_skill": 50, "bowl_skill": 74, "quirk": "sprints back to the mark after every ball"},
+    {"id": 30, "name": "Zubin Contractor", "team": "TT", "role": "bowler", "batting_order": 8, "bat_hand": "right", "bowl_style": "offspin", "bat_skill": 33, "bowl_skill": 76, "quirk": "draws field placings on the back of bus tickets"},
+    {"id": 31, "name": "Kabir Menon", "team": "TT", "role": "bowler", "batting_order": 9, "bat_hand": "right", "bowl_style": "legspin", "bat_skill": 22, "bowl_skill": 81, "quirk": "pauses at the top of the run-up before every ball"},
+    {"id": 32, "name": "Jaspal Sandhu", "team": "TT", "role": "bowler", "batting_order": 10, "bat_hand": "left", "bowl_style": "fast", "bat_skill": 19, "bowl_skill": 84, "quirk": "bowls with a red thread tied around one wrist"},
+    {"id": 33, "name": "Moin Lakdawala", "team": "TT", "role": "bowler", "batting_order": 11, "bat_hand": "right", "bowl_style": "medium", "bat_skill": 12, "bowl_skill": 76, "quirk": "celebrates every wicket with a single clap"}
+  ]
+}

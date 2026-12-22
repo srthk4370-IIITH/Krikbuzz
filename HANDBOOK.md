@@ -13,8 +13,8 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend and frontend initialized with packages, no app code |
-| **Just finished** | **PRD 25, step 1.1.** Folders, `.env.example`, `docker-compose.dev.yml`; Postgres and Redis run in WSL and Windows reaches both at `127.0.0.1` |
-| **Next** | Step 1.2: Saarthak writes `engine/types.py` (PRD 8.1). Then 1.3: `rules.py` with tests. Both must be finished today |
+| **Just finished** | Steps 1.1 to 1.3: `types.py`, `rules.py` and their tests. Saarthak skimmed them and is committing |
+| **Next** | Step 1.4 (PRD 8.4 to 8.6). Claude made `scripts/seed_data.json`, `scripts/play_match.py` and skeletons with TODOs. Saarthak fills in `selection.py`, then `odds.py`, then `bowl.py`. Done when `uv run python -m scripts.play_match` prints a full match. Don't run `ruff --fix` until the TODOs are done: it removes imports they need |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -97,6 +97,11 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Frontend | React, Vite, TypeScript, Tailwind, TanStack Query, Zustand; tin scoreboard look | Builds to static files; easy PWA |
 | Bonuses | PWA, then voice Ask, then push | Only after the core works |
 | Local addresses | `127.0.0.1` everywhere, not `localhost` | `localhost` hangs from Windows into WSL. Rejected changing WSL networking: it affects other WSL work |
+| Current over | `InningsState.current_over` is a property: the over of the **next** ball, capped at 20 | A stored field could disagree with `legal_balls`. `next_prediction` tells "over just ended" by `current_bowler is None`, so only `apply_ball` may set that field |
+| Rules gaps in PRD 8.3 | `apply_ball` also sets `last_seq` and adds to `over_runs[ball.over]`; a batter card is made when the batter comes in | The PRD steps leave these out |
+| `how_out` text | Scorecard style: `c Menon b Rawat`, `b Rawat`, `lbw b Rawat`, `st Menon b Rawat`, `run out (Menon)` | Type alone can't show who took the wicket |
+| Keeper | `Player.role` added (batter, bowler, allrounder, keeper) | `bowl.py` needs the keeper for stumpings and catches |
+| Caught fielder | Never the bowler | Avoids "c Menon b Menon" |
 
 ---
 
@@ -112,6 +117,9 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 22 Dec | Checked the roadmap | Added missing steps (templates, watchdog, CI, read endpoints, frontend setup), moved moderation before signup and chat to 24 Dec, added owners and sections to read |
 | 22 Dec | Step 1.1: folders, env example, dev compose | Imports work, Ruff clean |
 | 22 Dec | Connected from Windows to Postgres and Redis at `localhost` | Failed: timed out. `localhost` tries IPv6 `::1` first, which hangs into WSL (mirrored networking); a plain Python server in WSL hangs too, so not Docker. `127.0.0.1` works with asyncpg and redis-py |
+| 22 Dec | Checked `rules.py` with a throwaway script | Every row of PRD 8.3, the three strike cases, all out, tie, win on a wide and 1,000 random matches pass. |
+| 22 Dec | Wrote `test_rules.py` and `test_numbers.py` | All pass. Also broke copies of `rules.py` in 12 ways to see if the tests notice; one was missed, so the all-out test was tightened. Run: `uv run pytest tests/unit -q` from `backend/` |
+| 22 Dec | Filled in the 1.4 TODOs on a throwaway copy, 600 matches | Works. Innings 1 averages 162, 6 wickets; no bowler over 4 overs |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
@@ -124,6 +132,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 
 Nothing here blocks the engine.
 
+- For 1.6: "most overs left first" (PRD 8.6) spreads the overs over all 8 bowlers, so the best ones bowl only 2 or 3. Safe but less realistic. Change it?
 - Redis Cloud, only if we use Render: check the region. Traffic limits (about 5 GB a month, 100 operations a second) come from third-party pages, so check those too.
 - Supabase: check that Pool Size is 15.
 - More to test early: PRD 28.2.

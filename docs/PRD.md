@@ -705,7 +705,7 @@ Pure Python. No database, network, clock or global random. Pass a `random.Random
 
 ```python
 @dataclass(frozen=True)
-class Player:  id: int; name: str; team_id: int; batting_order: int
+class Player:  id: int; name: str; team_id: int; role: str; batting_order: int
                bat_hand: str; bowl_style: str | None; bat_skill: int; bowl_skill: int; quirk: str
 
 @dataclass(frozen=True)
@@ -1962,7 +1962,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
 | ☑ 1.1 | Folders, `.env.example`, `docker-compose.dev.yml`; start Postgres and Redis in WSL | C | 5, 6.3, 21.1 | Windows reaches both at `127.0.0.1` |
-| ☐ 1.2 | `engine/types.py` | S | 8.1 | It imports; Ruff is clean |
+| ☑ 1.2 | `engine/types.py` | S | 8.1 | It imports; Ruff is clean |
 | ☐ 1.3 | `engine/rules.py`: `apply_ball`, `events_for`; `test_rules.py`, `test_numbers.py` | S | 8.2, 8.3, 8.9 | Every row of 8.3 has a passing test |
 | ☐ 1.4 | `odds.py`, `selection.py`, `bowl.py`; `seed_data.json` (C) for real players to test with | S | 7.7, 8.4 to 8.6 | A script plays one full match |
 | ☐ 1.5 | `fixtures.py`, `scorecard.py` | S | 8.7, 8.8 | The script prints a believable scorecard |
