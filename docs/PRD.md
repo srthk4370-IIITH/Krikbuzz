@@ -527,7 +527,7 @@ Each team has **at least 6 players who bowl** (see the bowler trap in 8.6).
 |---|---|---|
 | id | varchar(32) PK | `demo` |
 | name | varchar(80) | "Krikbuzz Gully League" |
-| current_loop_id | int, null | FK loops |
+| current_loop_id | int, null | The current loop. A plain number, not a foreign key: `loops` already points here, and Tortoise's migration can't create two tables that point at each other |
 | last_seq | int | 0 before the first ball |
 | next_innings, next_over | smallint, null | The one over open for predictions. Sent by the simulator with each ball |
 
@@ -660,7 +660,7 @@ No role column: the role lives in the Firebase token.
 | `player_match_stats` unique (`loop_id`, `player_id`) | Stats upserts, season sums |
 | `commentary` unique (`match_id`, `seq`) | Attaching lines to balls |
 
-`balls` needs **no** `loop_id` index: a loop's balls are `first_seq` to `last_seq`. Tortoise adds indexes to foreign keys by default (`db_index`), so on `balls` set `db_index=False` for `loop_id` and the player foreign keys, and **check the generated SQL**.
+`balls` needs **no** `loop_id` index: a loop's balls are `first_seq` to `last_seq`. Tortoise 1.2 does not index foreign keys unless you set `db_index=True`, so the unique keys and indexes above are the only ones (checked in Postgres on 22 Dec).
 
 ### 7.5 Size
 

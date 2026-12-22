@@ -13,8 +13,9 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend and frontend initialized with packages, no app code |
-| **Just finished** | Step 1.5 (`fixtures.py`, `scorecard.py`) and tests for every engine file: 95 pass. The engine is complete. Not committed yet |
-| **Next** | Step 1.7 (PRD 7): Saarthak creates the Supabase project; Claude writes `config.py`, `db.py`, `seed.py`; Saarthak writes `models.py`. Step 1.6 stays unticked: `test_match.py` plays 20 matches for now, and there is no tuning script |
+| **Just finished** | Steps 1.1 to 1.5: the engine is complete, 95 tests, committed |
+| **In progress** | Step 1.7. `models.py`, `config.py`, `db.py`, `scripts/seed.py` and `.env` are done. Now Saarthak runs `tortoise init`, `makemigrations`, `migrate` and the seed locally, commits (with `backend/migrations/`), then repeats `migrate` and the seed on Supabase. He is new to settings, connection pools and ORMs: explain the idea before the code. Step 1.6 stays unticked: 20 matches for now, no tuning script |
+| **After that** | 23 Dec, step 2.1 (PRD 25) |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -105,6 +106,9 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Scorecard JSON | camelCase field names, like the messages in PRD 11.5; built only in `engine/scorecard.py`. `score_view` is the `score` part of a ball message | The PRD gave no field names |
 | Points table input | `points_table` takes finished innings totals (`InningsTotal`), not `MatchState` | The season is read from saved innings; old states are gone |
 | Match test size | 20 matches, not 1,000, for now (Saarthak) | One-off runs of 1,000 matches already passed: no rule breaks, innings 1 averages 159 |
+| `matches.current_loop_id` | A plain int, not a foreign key | `loops` already points at `matches`; Tortoise's migration fails on two tables that point at each other |
+| Foreign keys | `RESTRICT`, no reverse names | Tortoise's default, CASCADE, would delete all balls with a match |
+| `reports`, `push_subscriptions` | Not in `models.py` yet | PRD 7.3 lists them as later features. Add with a new migration |
 | Next bowler | Only roles `bowler` and `allrounder` (7 per team; batters who can bowl never do). One weighted pick, weight = `bowl_skill * overs_left` (Saarthak's idea) | Rejected "most overs left first": every bowler got 2 or 3 overs. Still can't get stuck: with 6 bowlers, the other five hold 20 overs and only 19 are gone before over 20. With 5 it can |
 
 ---
@@ -126,6 +130,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 22 Dec | Filled in the 1.4 TODOs on a throwaway copy, 600 matches | Works. Innings 1 averages 162, 6 wickets; no bowler over 4 overs |
 | 22 Dec | Tried the new next-bowler formula with the real `odds.py` and `bowl.py`, 500 matches | Innings 1 averages 160, 6.2 wickets. 13% of bowlers bowl 4 overs (was 0). 6 bowlers: stuck 0 of 1,500 innings; 5 bowlers: 223 |
 | 22 Dec | Tests for `odds`, `selection`, `bowl`, `fixtures`, `scorecard` and full matches | 95 pass in under a second. Broke copies in 12 more ways: 11 caught, the other changes nothing (weight 0 already blocks that bowler) |
+| 22 Dec | Tried `models.py` with a filled-in copy of `config`, `db` and `seed`, on a temporary local database | Works: one migration, "No changes detected" after it, seeding twice is safe, a full match saved and rebuilt is identical. Found on the way: never use `generated=False` (each `makemigrations` then drops and recreates the id); composite indexes need column names (`match_id`, not `match`); Tortoise does not index foreign keys by default |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
