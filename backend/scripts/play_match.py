@@ -10,6 +10,7 @@ from random import Random
 
 from app.engine.bowl import bowl
 from app.engine.rules import apply_ball, start_innings
+from app.engine.scorecard import scorecard
 from app.engine.types import MatchState, Player
 
 
@@ -34,15 +35,16 @@ def play_match(rng: Random) -> MatchState:
 
 
 def print_scorecard(state: MatchState) -> None:
-    for inn in state.innings:
-        print(f"\n{state.teams[inn.batting_team]}  {inn.runs}/{inn.wickets} ({inn.overs_text})")
-        for card in inn.batters.values():
-            name = state.players[card.player_id].name
-            print(f"  {name:<20} {card.how_out or 'not out':<28} {card.runs:>3} ({card.balls})")
-        for card in inn.bowlers.values():
-            overs = f"{card.legal_balls // 6}.{card.legal_balls % 6}"
-            print(f"  {state.players[card.player_id].name:<20} {overs}-{card.runs}-{card.wickets}")
-    print(f"\n{state.result}")
+    card = scorecard(state)
+    for inn in card["innings"]:
+        score = inn["score"]
+        print(f"\n{score['battingTeam']}  {score['runs']}/{score['wickets']} ({score['overs']})")
+        for b in inn["batting"]:
+            print(f"  {b['name']:<20} {b['howOut']:<28} {b['runs']:>3} ({b['balls']})")
+        print(f"  Extras: {inn['extras']['total']}")
+        for b in inn["bowling"]:
+            print(f"  {b['name']:<20} {b['overs']}-{b['runs']}-{b['wickets']}  econ {b['economy']}")
+    print(f"\n{card['result']}")
 
 
 if __name__ == "__main__":
