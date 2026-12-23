@@ -1347,11 +1347,11 @@ Step 4. Firebase errors (`INVALID_LOGIN_CREDENTIALS`, `EMAIL_NOT_FOUND`, `INVALI
 
 ### 14.5 Admin
 
-`create_admin.py` reads `ADMIN_EMAIL` and `ADMIN_PASSWORD` from the environment, creates the user if needed, and calls `auth.set_custom_user_claims(uid, {"role": "admin"})`. Run once per environment. **Never give admin because an email matches**: if that account didn't exist yet, anyone could register the email first.
+`create_admin.py` reads `ADMIN_EMAIL` and `ADMIN_PASSWORD` from the environment, creates the user if needed (or, if the account exists, sets this password, because somebody else may have made it), and calls `auth.set_custom_user_claims(uid, {"role": "admin"})`. Run once per environment. **Never give admin because an email matches**: if that account didn't exist yet, anyone could register the email first.
 
-### 14.6 Test on 24 Dec
+### 14.6 Signup limit
 
-Firebase lists **100 new accounts per hour per IP**. All our signups come from one server. Script 120 signups against the dev project to see if the Admin SDK hits it. If it does: tell the README's testers to use the provided test logins, and consider signing up through Firebase's REST `accounts:signUp` from the browser instead.
+Firebase lists **100 new accounts per hour per IP**, and all our signups come from one server. Not tested [Agreed 24 Dec]: the testers won't create that many accounts.
 
 ---
 
@@ -1892,7 +1892,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 
 - [ ] Roles checked on the server for every admin action
 - [ ] Signup ignores any `role` field
-- [ ] Admin created by script; password not in the repo
+- [ ] Admin created by script. Its login is public on purpose, in the README (the spec asks for test logins)
 - [ ] `/internal/*` blocked publicly and protected by `INTERNAL_KEY`
 - [ ] Redis and backend ports not published
 - [ ] SSH only from your IP; key login only
@@ -1960,7 +1960,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
 | ☑ 3.1 | Firebase project (and one for dev); `moderation.py`, needed for names at signup | S | 6.1, 16.3 | Clean and abusive examples get the right verdict |
-| ☐ 3.2 | Signup, login, `deps.py`, `create_admin.py`; 120-signup test | S | 14 | Fan and admin tokens work |
+| ☐ 3.2 | Signup, login, `deps.py`, `create_admin.py` | S | 14 | Fan and admin tokens work |
 | ☐ 3.3 | Predictions: place, scoring in worker, leaderboard; `finish.py` (end of innings and match) | S | 12.3, 15 | Points appear after each over; a finished T20 has its result and scorecard saved |
 | ☐ 3.4 | Chat: rate limit, send, history | S | 16 | 6th message gets 429; abuse gets 422 |
 | ☐ 3.5 | `/simulate` with the control port | S | 9.3, 9.5 | Admin forces a wicket; a fan gets 403 |
@@ -2056,7 +2056,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | Risk | Plan |
 |---|---|
 | AWS setup drags | Render on the night of 23 Dec |
-| Firebase signup limit hits tests | The 120-signup test on 24 Dec |
+| Firebase signup limit hits tests | Accepted, not tested (14.6) |
 | Credit or AI budget runs out before 31 Jan | Weekly check; templates keep working |
 | DuckDNS outage | Point `BACKEND_URL` at Render |
 | `since=0` × 50 overloads the VM | Lower `REPLAY_WINDOW` |
@@ -2122,7 +2122,7 @@ Each fails alone. A backend crash doesn't stop the match; slow AI never delays a
 | DuckDNS name with Caddy's certificate | 23 Dec |
 | Caddy `lb_policy first` with health checks on 8081 | 23 Dec |
 | Exact AWS price; credit covers everything | At launch |
-| Firebase signup limit via Admin SDK | 24 Dec |
+| Firebase signup limit via Admin SDK | Not checked, accepted (14.6) |
 | OpenAI requests per minute on your account | 24 Dec |
 | Current Tortoise migration tool | Done 22 Dec: built into Tortoise 1.2 |
 | `balls` table real size | 24 Dec |

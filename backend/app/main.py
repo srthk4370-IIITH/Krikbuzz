@@ -14,6 +14,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.auth.routes import router as auth_router
 from app.bus import bus
 from app.db import close_db, init_db
 from app.errors import add_error_handlers, crash_response
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
 add_error_handlers(app)
+app.include_router(auth_router)
 app.include_router(ingest_router)
 app.include_router(matches_router)
 app.include_router(realtime_router)

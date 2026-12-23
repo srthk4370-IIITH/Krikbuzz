@@ -36,6 +36,10 @@ os.environ |= {
     "REDIS_URL": "",
     "INTERNAL_KEY": KEY["X-Internal-Key"],
     "ROLE": "api",
+    # Without keys, no test can reach your real Firebase or OpenAI. See fake_app.py
+    "FIREBASE_CREDENTIALS_JSON": "",
+    "FIREBASE_WEB_API_KEY": "",
+    "OPENAI_API_KEY": "",
 }
 
 
@@ -76,7 +80,7 @@ def address(tmp_path_factory):
     log_path = tmp_path_factory.mktemp("app") / "log.txt"
     with log_path.open("w") as log:
         app = subprocess.Popen(
-            [python, "-m", "uvicorn", "app.main:app", "--port", str(port)],
+            [python, "-m", "uvicorn", "tests.contract.fake_app:app", "--port", str(port)],
             cwd=BACKEND,
             stdout=log,
             stderr=log,
