@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.db import close_db, init_db
 from app.errors import add_error_handlers, crash_response
+from app.ingest.routes import router as ingest_router
 from app.logging import request_id, setup_logging
 
 
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
 add_error_handlers(app)
+app.include_router(ingest_router)
 
 
 @app.middleware("http")

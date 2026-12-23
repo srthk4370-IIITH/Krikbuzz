@@ -13,9 +13,9 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend and frontend initialized with packages, no app code |
-| **Just finished** | Step 2.1: `errors.py`, `logging.py`, `main.py`, `GET /api/health`. Checked by hand with a throwaway script; no tests in the repo yet (Claude offered: health, 400, 404, 500). 1.7 is done locally, Supabase waits for 2.8. 1.6 stays unticked: 20 matches for now, no tuning script |
-| **Next** | Step 2.2: `bus.py`, then ingest (PRD 10, 11.8). A core part, so Saarthak writes it. What works for him: explain the idea, then a skeleton with IDEA, EXAMPLE (same syntax, other topic) and TODO comments |
-| **After that** | 2.3 to 2.8. They were planned for 23 Dec, including the AWS deployment, so the plan is tight: rework the order with Saarthak first |
+| **Just finished** | Step 2.2: `bus.py`, `ingest/`, router added in `main.py`. Checked with a throwaway script (one full match, duplicates, Redis and Postgres off); no repo tests yet, they come with the contract tests in 2.6. Saarthak is reading `ingest/service.py` and will commit. Still open: 1.6 is 20 matches, 1.7 needs Supabase |
+| **Next** | Wait for Saarthak to say "committed". Then decide together what 2.3 (WebSockets, PRD 8.10 and 11) contains and who does what. Claude writes that skeleton while he reads |
+| **After that** | Saarthak (23 Dec): do as much as possible today; if we are close to finishing, deploy after that, otherwise deploy tonight. Claude's advice: deploy tonight in any case, starting by about 8 PM. Order: 2.3 WebSockets, 2.4 simulator, 2.5 worker, 2.6, then 2.7 and 2.8 |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -40,6 +40,7 @@ Simulator → Caddy → one backend → **Postgres, then Redis** → both backen
 - **Don't assume.** Ask when something isn't obvious, but don't ask about what is. Don't overthink, and don't invent facts: check, or say it's unverified.
 - **Be very critical** of the design, then give a clear recommendation. If a new tool doesn't make life easier, say no.
 - **Saarthak writes the core;** Claude gives hints and reviews. Later Claude may fill in bigger chunks, with approval each time.
+- **How we split each step (23 Dec):** Claude writes only skeletons, Saarthak reviews them and fills in what he can, Claude wraps up. Every TODO gets its own IDEA, WHY and EXAMPLE (same syntax, a tea shop as the topic).
 - **Keep parts separate.** Each file has one job with little overlap, because that makes the code easier to write.
 - **Follow the spec page exactly.** Page 3 of the handwritten notes is to be ignored.
 - **Think about who tests it:** judges use it normally, so don't over-engineer against extreme use.
@@ -53,6 +54,8 @@ Simulator → Caddy → one backend → **Postgres, then Redis** → both backen
 
 - After the last ball of innings 1, the state already points at innings 2. Use `state.innings[ball.innings - 1]` for that ball's score and events.
 - Save to Postgres, then publish to Redis. Never the other way round.
+- Never use a bare `except:` in async code. It also catches the cancel signal that `asyncio.timeout` and shutdown rely on.
+- A forgotten `await` gives a coroutine, which always counts as true in an `if`.
 - No `await` between filling a fan's queue and adding it to the live list.
 - `Tortoise.init` needs `_enable_global_fallback=True`, or database calls inside requests fail with "No TortoiseContext is currently active".
 - FastAPI returns 422 for bad input by default; in our spec 422 means abuse. Return 400 instead.
@@ -113,6 +116,9 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Supabase | Set up when we deploy (2.8), not in 1.7 | Saarthak: more efficient. Then run `migrate` and the seed there; 1.7 is ticked only after that |
 | Unexpected crash | 500 `INTERNAL_ERROR`, caught in the request id middleware, not in a FastAPI handler | FastAPI's handler for `Exception` runs outside our middleware, so the browser would get no CORS headers. The PRD has no code for 500 |
 | Access logs | Off; `httpx` and `httpx2` only log warnings | Health checks would flood the logs, and httpx logs addresses that contain the Firebase key |
+| New loop | The backend draws the seed and the toss when it creates the loop; the simulator sends only `loopNo` | The PRD didn't say who. Asking twice gives the same loop |
+| `/internal/state` | Also returns teams and players | The simulator needs them and can't read the database; the PRD lists only loop settings and balls |
+| Ingest time limits | 2 s for a ball, 1 s of that for Redis | The simulator gives up after 3 s |
 | Next bowler | Only roles `bowler` and `allrounder` (7 per team; batters who can bowl never do). One weighted pick, weight = `bowl_skill * overs_left` (Saarthak's idea) | Rejected "most overs left first": every bowler got 2 or 3 overs. Still can't get stuck: with 6 bowlers, the other five hold 20 overs and only 19 are gone before over 20. With 5 it can |
 
 ---
@@ -136,6 +142,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 22 Dec | Tests for `odds`, `selection`, `bowl`, `fixtures`, `scorecard` and full matches | 95 pass in under a second. Broke copies in 12 more ways: 11 caught, the other changes nothing (weight 0 already blocks that bowler) |
 | 22 Dec | Tried `models.py` with a filled-in copy of `config`, `db` and `seed`, on a temporary local database | Works: one migration, "No changes detected" after it, seeding twice is safe, a full match saved and rebuilt is identical. Found on the way: never use `generated=False` (each `makemigrations` then drops and recreates the id); composite indexes need column names (`match_id`, not `match`); Tortoise does not index foreign keys by default |
 | 23 Dec | Tested 2.1 with real and failing routes | 200, 400, 404, 405, 429 and 500 all have our shape, a request id and CORS headers. With Postgres off, a request fails after about 2 s with a 500, and health still answers |
+| 23 Dec | Tested the 2.2 design with the TODOs filled in on a throwaway copy: one full match | 221 balls, about 25 ms each. The same ball sent 3 times at once makes one row. Skipping ahead: 409. Redis off: 200 after 1 s. Postgres off: 503 after 2 s. State rebuilt mid-match is identical |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.

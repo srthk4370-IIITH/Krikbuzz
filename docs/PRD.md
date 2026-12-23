@@ -883,9 +883,9 @@ Make one ball every 2.5 seconds and hand it to ingest. It knows nothing about fa
 
 ### 9.2 Starting up
 
-1. `GET http://caddy:8081/internal/state` (with the internal key) returns the current loop's settings (`loop_no`, teams, batting first, `rng_seed`) and all its balls.
+1. `GET http://caddy:8081/internal/state` (with the internal key) returns the teams and players, `lastSeq`, the current loop's settings (`loop_no`, teams, batting first, `rng_seed`) and all its balls. `loop` is null before the first one.
 2. Rebuild the state with `apply_ball` over those balls.
-3. If there is no loop, or it is finished: `POST /internal/loops` for the next one (idempotent by `loop_no`).
+3. If there is no loop, or it is finished: `POST /internal/loops` with the next `loop_no` (idempotent). The reply holds the new loop's settings.
 4. Create `rng = random.Random(f"{rng_seed}:{last_seq}")`. Seeding with `last_seq` means a restart doesn't replay the same random choices.
 
 ### 9.3 The loop (`loop.py`)
@@ -963,8 +963,8 @@ return 200 saved
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /internal/state` | Current loop settings and balls, for the simulator |
-| `POST /internal/loops` | Create loop `loop_no` if missing; set `matches.current_loop_id`. Idempotent |
+| `GET /internal/state` | For the simulator: `lastSeq`, all teams and players (it can't read the database), current loop settings and balls |
+| `POST /internal/loops` | Create loop `loop_no` if missing; set `matches.current_loop_id`. The backend picks the teams (8.8), draws `rng_seed` and does the toss with it. Idempotent: asking again returns the same loop and toss |
 
 ### 10.3 Caddy for the simulator
 
@@ -1976,7 +1976,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
 | ☑ 2.1 | `main.py`, `errors.py`, `logging.py`, `GET /api/health` | B | 13.1, 23 | Health returns 200; bad input returns 400, not 422 |
-| ☐ 2.2 | `bus.py`, then ingest | S | 10, 11.8 | The same ball sent twice makes one row |
+| ☑ 2.2 | `bus.py`, then ingest | S | 10, 11.8 | The same ball sent twice makes one row |
 | ☐ 2.3 | Template lines (C), `messages.py`, `window.py`, `state.py`, `listener.py`, `hub.py`, `/ws` | S | 8.10, 11 | A test client gets balls, and gets missed ones after reconnecting |
 | ☐ 2.4 | Simulator loop, client, `watchdog.py` | S | 9 | Kill and restart it: the match continues |
 | ☐ 2.5 | Worker loop with stats only; `run.py` roles | S | 12 | Stats rows update; `ROLE=all` runs everything |
