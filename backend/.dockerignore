@@ -1,0 +1,10 @@
+# Keeps secrets and local clutter out of the image
+.env
+.env.*
+**/*firebase*.json
+**/*service-account*.json
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+tests

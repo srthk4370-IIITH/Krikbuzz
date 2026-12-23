@@ -1169,7 +1169,9 @@ await PlayerMatchStats.filter(...).update(runs=F("runs") + 4)
 
 Create the stats rows when a player first appears (`get_or_create`). Write the cursor **after** the jobs. If the worker dies in between, the jobs repeat, which is safe because each is idempotent.
 
-**Failures:** log, then continue with the next job. One failed job must never stop the worker. Jobs 1 to 4 retry on the next ball anyway.
+**Failures** (changed 23 Dec), in jobs 1 to 4:
+- **The database is away:** don't move the cursor. Wait 1 second, load again, and do the same ball again. The next ball would not repair it: after a wicket, no later ball touches the batter who is out.
+- **A bug in our code:** log it and continue with the next job. It would fail every time, and one bad ball must never stop the worker.
 
 ---
 
@@ -1779,73 +1781,17 @@ LOG_LEVEL=INFO
 
 ### 21.2 Dockerfile (one image)
 
-```dockerfile
-FROM python:3.12-slim
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-WORKDIR /app
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev
-COPY app ./app
-COPY scripts ./scripts
-COPY migrations ./migrations
-CMD ["uv", "run", "--no-sync", "python", "-m", "app.run"]
-```
+Written and tested: `backend/Dockerfile`, with comments. Runs `python -m app.run` directly with `STOPSIGNAL SIGINT`, because a worker that gets SIGTERM as process 1 ignores it and is killed after 10 seconds. Runs as a user without root rights.
 
 ### 21.3 `docker-compose.yml` (production)
 
-```yaml
-x-app: &app
-  image: ghcr.io/<you>/krikbuzz-backend:latest
-  env_file: .env
-  restart: unless-stopped
-  mem_limit: 300m
-services:
-  caddy:
-    image: caddy:2
-    ports: ["80:80", "443:443"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile", "caddy_data:/data"]
-    restart: unless-stopped
-  backend1: { <<: *app, environment: { ROLE: api, BACKEND_ID: b1 } }
-  backend2: { <<: *app, environment: { ROLE: api, BACKEND_ID: b2 } }
-  simulator: { <<: *app, environment: { ROLE: simulator, INGEST_URL: "http://caddy:8081", SIMULATOR_CONTROL_URL: "http://simulator:8100" } }
-  worker:    { <<: *app, environment: { ROLE: worker } }
-  redis:
-    image: redis:7
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
-    restart: unless-stopped
-volumes: { caddy_data: {} }
-```
-
-Only Caddy's 80 and 443 are published. Redis has no persistence because nothing in it needs to survive.
+Written and tested: `docker-compose.yml`, with comments. Caddy, two backends, one simulator, one worker, Redis. Only Caddy's 80 and 443 are published. Redis has no persistence because nothing in it needs to survive. Logs are limited to 3 files of 10 MB per container. `SITE_ADDRESS` and `APP_IMAGE` come from `.env`.
 
 ### 21.4 `Caddyfile`
 
-An untested starting point:
+Written and tested: `Caddyfile`, with comments. Caddy gets the HTTPS certificate for `SITE_ADDRESS` automatically. Port 8081 is reachable only inside Docker. Connecting to a backend times out after 0.2 s: with 1 s, a crash of backend 1 made a ball 3.75 s late; with 0.2 s the worst of 6 crashes was 2.80 s.
 
-```
-krikbuzz-api.duckdns.org {
-  handle /internal/* {
-    respond 404
-  }
-  reverse_proxy backend1:8000 backend2:8000 {
-    lb_policy random
-    health_uri /api/health
-    health_interval 5s
-    lb_try_duration 3s
-  }
-}
-
-:8081 {
-  reverse_proxy backend1:8000 backend2:8000 {
-    lb_policy first
-    health_uri /api/health
-    health_interval 2s
-    lb_try_duration 3s
-  }
-}
-```
-
-Caddy gets the HTTPS certificate for the DuckDNS name automatically. Port 8081 is reachable only inside Docker.
+**Known limit:** a backend that hangs without crashing causes one gap of about 6.5 s, and nothing restarts it.
 
 ### 21.5 AWS VM
 
@@ -1855,7 +1801,7 @@ Caddy gets the HTTPS certificate for the DuckDNS name automatically. Port 8081 i
 4. Elastic IP is optional; a plain public IP changes on stop/start, so **don't stop the VM**, or use an Elastic IP.
 5. Point the DuckDNS name at the public IP.
 6. Install Docker and the compose plugin. Copy `docker-compose.yml`, `Caddyfile` and `.env` to the VM (`scp`). `chmod 600 .env`.
-7. `docker compose up -d`, then `docker compose logs -f`.
+7. First time only: `docker compose run --rm backend1 tortoise -c app.db.TORTOISE_ORM migrate`, then `docker compose run --rm backend1 python -m scripts.seed`. Then `docker compose up -d` and `docker compose logs -f`.
 8. Root account MFA; a billing alert; check credit weekly.
 
 ### 21.6 CI/CD (`.github/workflows/ci.yml`)
@@ -1865,7 +1811,7 @@ On every push: Ruff, pytest (unit and contract with Postgres and Redis service c
 ```bash
 ssh ubuntu@<vm>
 docker compose pull && docker compose up -d
-docker compose run --rm backend1 uv run --no-sync tortoise -c app.db.TORTOISE_ORM migrate   # when there are migrations, before code that needs them
+docker compose run --rm backend1 tortoise -c app.db.TORTOISE_ORM migrate   # when there are migrations, before code that needs them
 ```
 
 Website: `cd frontend && npm run build && npx wrangler deploy`.
@@ -1984,7 +1930,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☑ 2.2 | `bus.py`, then ingest | S | 10, 11.8 | The same ball sent twice makes one row |
 | ☑ 2.3 | Template lines (C), `messages.py`, `window.py`, `state.py`, `listener.py`, `hub.py`, `/ws` | S | 8.10, 11 | A test client gets balls, and gets missed ones after reconnecting |
 | ☑ 2.4 | Simulator loop, client, `watchdog.py` | S | 9 | Kill and restart it: the match continues |
-| ☐ 2.5 | Worker loop with stats only; `run.py` roles | S | 12 | Stats rows update; `ROLE=all` runs everything |
+| ☑ 2.5 | Worker loop with stats only; `run.py` roles | S | 12 | Stats rows update; `ROLE=all` runs everything |
 | ☐ 2.6 | `GET /matches`, `/balls`; first contract tests | B | 13.2, 22.2 | Contract tests pass |
 | ☐ 2.7 | Dockerfile, `docker-compose.yml`, Caddyfile, `ci.yml` | C | 21.2 to 21.6 | GitHub builds the image; two backends run locally |
 | ☐ 2.8 | **AWS, half a day maximum:** VM, DuckDNS, Caddy, Cloudflare Worker with a simple test page | B | 20, 21.5 | Balls reach your phone through the `workers.dev` link, on mobile data too |
@@ -1997,7 +1943,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 |---|---|---|---|---|
 | ☐ 3.1 | Firebase project (and one for dev); `moderation.py`, needed for names at signup | S | 6.1, 16.3 | Clean and abusive examples get the right verdict |
 | ☐ 3.2 | Signup, login, `deps.py`, `create_admin.py`; 120-signup test | S | 14 | Fan and admin tokens work |
-| ☐ 3.3 | Predictions: place, scoring in worker, leaderboard | S | 15 | Points appear after each over |
+| ☐ 3.3 | Predictions: place, scoring in worker, leaderboard; `finish.py` (end of innings and match) | S | 12.3, 15 | Points appear after each over; a finished T20 has its result and scorecard saved |
 | ☐ 3.4 | Chat: rate limit, send, history | S | 16 | 6th message gets 429; abuse gets 422 |
 | ☐ 3.5 | `/simulate` with the control port | S | 9.3, 9.5 | Admin forces a wicket; a fan gets 403 |
 | ☐ 3.6 | Read endpoints: match, scorecard, graphs, history, season | B | 13.3 | Contract tests pass |

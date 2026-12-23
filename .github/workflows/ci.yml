@@ -1,0 +1,83 @@
+# GitHub runs this on its own machines after every push. PRD 21.6.
+#   backend    lint and unit tests
+#   frontend   does it still build?
+#   image      only on main, and only if the backend passed: build the Docker image and put it
+#              in GitHub's registry (ghcr.io). The server downloads it from there
+# Deploying stays manual, so there are no server secrets here.
+#
+# READ: each job gets a new, empty machine. That is why each one begins with checkout, which
+# downloads our code. "uses" runs a ready-made step from someone else, "run" is our command.
+name: ci
+
+on: push
+
+# These jobs may read our code, and nothing else
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      # This action has no "v10" tag, so the full version is needed
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.14.0" # the same as in the Dockerfile
+      - run: uv sync --frozen
+      # Tortoise writes the migrations, so their style is not ours to fix
+      - run: uv run --no-sync ruff check --exclude migrations .
+      # Contract tests join here, with Postgres and Redis services, once they exist
+      - run: uv run --no-sync pytest tests/unit
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build # also runs the TypeScript check
+
+  image:
+    # Not waiting for the frontend: it is deployed separately, to Cloudflare
+    needs: backend # so a broken backend never becomes an image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # needed to upload the image
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }} # GitHub provides it, nothing to set up
+      # Makes the name lowercase, which the registry requires
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/krikbuzz-backend
+          tags: |
+            type=raw,value=latest
+            type=sha
+      - uses: docker/build-push-action@v7
+        with:
+          context: backend
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Keep the layers between runs, so packages aren't installed again every time
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

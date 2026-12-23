@@ -8,14 +8,14 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 ## 1. Where we are
 
-**Updated:** Wed 23 Dec 2026, 5 PM
+**Updated:** Wed 23 Dec 2026, evening
 
 | | |
 |---|---|
-| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.4: engine, database, web app, ingest, live WebSocket feed, simulator. The frontend is still the empty template |
-| **Just finished** | Step 2.4: `simulator/` and `watchdog.py`, waiting for Saarthak's commit. He found `loop.py` hard, so it has long READ comments, and we went through it together. No repo tests yet for 2.2 to 2.4, they come with 2.6. Still open: 1.6 is 20 matches, 1.7 needs Supabase |
-| **Next** | Step 2.5: worker loop with stats only, and `run.py` with the roles (PRD 12). Agree the split first |
-| **After that** | 2.6 `/matches` and `/balls` with the first contract tests, then 2.7 and 2.8 (Docker, Supabase, AWS). Saarthak's rule: do as much as possible today; deploy after finishing if we are close, otherwise deploy tonight. We are not close, so: start deploying by about 8 PM, even if the worker isn't done |
+| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.5: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`. The frontend is still the empty template |
+| **Just finished** | Step 2.5: `worker/`, `run.py`. And the 2.7 files (Dockerfile, `docker-compose.yml`, Caddyfile, `ci.yml`), tested on the laptop only; 2.7 is ticked when GitHub has built the image. Both wait for Saarthak's commit. No repo tests yet for 2.2 to 2.5, they come with 2.6. Still open: 1.6 is 20 matches, 1.7 needs Supabase |
+| **Next** | Step 2.6: `GET /matches`, `/balls`, and the first contract tests (PRD 13.2, 22.2). Agree the split first |
+| **After that** | 3.x: login, predictions with `finish.py`, chat, `/simulate`. Deployment (2.8) after that. Saarthak on 23 Dec, 6 PM: finish the building first, then think about deployment. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet. This replaces the earlier plan to deploy tonight |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -86,7 +86,7 @@ When Claude wraps up a TODO, the notes shrink to a short comment saying why. Unt
 
 ### Running the simulator
 
-From `backend/`, next to the backend on 8000: `uv run uvicorn app.simulator.control:app --port 8100`. `control.py` starts the loop as a task; imports go one way, `control` → `loop` → `client`. For step 2.5: `Watchdog(name)` is a class, so the worker makes its own.
+Everything at once, from `backend/`: `uv run python -m app.run` (`ROLE=all`). Or only the simulator, next to a backend on 8000: `uv run uvicorn app.simulator.control:app --port 8100`. `control.py` starts the loop as a task; imports go one way, `control` → `loop` → `client`.
 
 ### Testing on a copy
 
@@ -169,6 +169,9 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Number of simulators | Assume exactly one; no check in ingest. Written in PRD 9.1 | Saarthak: a fair assumption. Rejected for now: ingest answers 409 when a "duplicate" ball differs from the saved one. It is the fix if two ever overlap (Render deploys) |
 | After an outage | More than one interval behind: `next_at = monotonic() + interval` (PRD 9.3 changed) | With `monotonic()` two balls came 0.03 s apart |
 | Extra balls | The next normal ball comes one interval after an admin's ball. Replaces "admin balls don't move the schedule" | Saarthak's rule: silence is still at most about 2.5 s, and a forced six isn't followed by a ball 0.1 s later. The old reason, a gap of almost 5 s, was only true for `next_at += interval` |
+| Worker, database away | Repeat the same ball; the cursor stays. A bug in our code is logged and skipped (PRD 12.3 changed) | A later ball doesn't repair a batter who is out |
+| `finish.py` | Step 3.3, with prediction scoring | It was in no roadmap step; 3.6 needs it |
+| Worker's doorbell | Redis is read in its own task, which only sets an `asyncio.Event` | With Redis down, subscribing fails; the worker must go on reading Postgres every 3 s |
 
 ---
 
@@ -198,6 +201,9 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 23 Dec | Two simulators at once, the second started 4 s later | Bad: their balls mix, because ingest answers "duplicate" even if the ball is a different one, and backends log "Our score is wrong". Not fixed on purpose, see Decisions |
 | 23 Dec | Wrapped up 2.4 and ran the same checks on a copy of the real files | All pass: 6 kills, 13 s without a backend, 409, freeze. After the outage the next ball came 2.54 s later |
 | 23 Dec | Saarthak's extra-ball rule, on a copy | Works: 2.53 s from the last of three admin balls to the next normal one (was 1.37). Three quick calls still bowl three balls |
+| 23 Dec | Tested the 2.5 design with the TODOs filled in on a throwaway copy | Worker killed 6 times, Postgres cut for 1 s and 13 s, and Redis missing: every stats row equals a replay of the balls (169 rows). `ROLE=all` runs everything and stops cleanly |
+| 23 Dec | Ran the 2.7 files on the laptop: whole stack, two backends, own Postgres | Ball gaps 2.496 to 2.502 s. 10 fans through Caddy: nothing missed. Backend 1 killed: fans on backend 2 in 0.5 s, worst ball gap 2.80 s. Every container stops within 2 s. About 280 MB in all. Not tested: HTTPS, DuckDNS, Cloudflare, Supabase, real GitHub Actions, AWS |
+| 23 Dec | Wrapped up 2.5 and ran the same checks on a copy of the real files | All pass: 158 stats rows compared with a replay, 0 wrong. The image builds and imports every part |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.

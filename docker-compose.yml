@@ -1,0 +1,95 @@
+# Everything that runs on the server, in one file. PRD 21.3.
+#   docker compose up -d        start, or apply changes
+#   docker compose logs -f      watch the logs
+#
+# For your laptop there is docker-compose.dev.yml, with only Postgres and Redis.
+#
+# It needs .env and Caddyfile next to it. .env must also set SITE_ADDRESS (the domain Caddy
+# serves) and APP_IMAGE (ghcr.io/<owner in lowercase>/krikbuzz-backend:latest).
+#
+# READ: how containers find each other. Compose puts them in one private network, where each
+# service name is an address: backend1, redis, caddy. Nobody outside can reach them, except
+# through "ports", and only Caddy has those.
+
+# Its own name, or on a laptop it would replace the containers of docker-compose.dev.yml
+name: krikbuzz-prod
+
+# READ: a block that starts with x- does nothing by itself. &logging gives it a name,
+# *logging uses it, and "<<:" copies its lines into another block. It saves repeating them.
+
+# Without a limit, Docker's logs grow until the disk is full. This keeps 3 files of 10 MB
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+# Addresses inside Docker. Set here so a .env copied from a laptop can't point them
+# at 127.0.0.1: "environment" wins over "env_file". The backends need the simulator's
+# address too, for /simulate
+x-env: &env
+  REDIS_URL: redis://redis:6379/0
+  INGEST_URL: http://caddy:8081
+  SIMULATOR_CONTROL_URL: http://simulator:8100
+
+# What our four Python containers share: the same image, and the secrets from .env
+x-app: &app
+  image: ${APP_IMAGE:?set APP_IMAGE in .env} # ":?" means: stop with this message if missing
+  env_file: .env
+  restart: unless-stopped # start it again after a crash. The watchdog relies on this
+  mem_limit: 300m # one part that leaks memory can't take the whole server down
+  logging: *logging
+
+services:
+  # The front door: HTTPS, and sharing the fans between the two backends
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"] # the only ports open to the internet
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes: # a container forgets its files when it is replaced. These stay outside it
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates: losing them means asking for new ones
+      - caddy_config:/config
+    depends_on: [backend1, backend2]
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *logging
+
+  # depends_on only sets the start order. It doesn't wait until the other one is ready, and
+  # it doesn't have to: every part of ours retries until the others answer
+
+  # Two backends, exactly the same. If one dies, the other has all the fans
+  backend1:
+    <<: *app
+    environment: { <<: *env, ROLE: api, BACKEND_ID: b1 }
+    depends_on: [redis]
+
+  backend2:
+    <<: *app
+    environment: { <<: *env, ROLE: api, BACKEND_ID: b2 }
+    depends_on: [redis]
+
+  # Exactly one, never two: they would mix two different matches (PRD 9.1)
+  simulator:
+    <<: *app
+    environment: { <<: *env, ROLE: simulator, BACKEND_ID: sim }
+    depends_on: [caddy]
+
+  # Exactly one too, so that balls are processed in order
+  worker:
+    <<: *app
+    environment: { <<: *env, ROLE: worker, BACKEND_ID: worker }
+    depends_on: [redis]
+
+  redis:
+    image: redis:7
+    # Nothing in Redis needs to survive a restart, so write nothing to disk
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *logging
+
+  # Postgres isn't here: it runs at Supabase, so our data survives even if this server dies
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
