@@ -881,6 +881,8 @@ Every ball message carries its template line from the start, so **every ball alw
 
 Make one ball every 2.5 seconds and hand it to ingest. It knows nothing about fans, Redis or the database.
 
+**Only one simulator may run at a time [Agreed].** We rely on this and don't check it. Two at once would mix two different matches, because ingest answers `duplicate` for any `seq` it already has, even if the ball is different. In production it is one container of its own, not part of the two backends. Take care on Render, where a deploy can overlap with the old process. If it ever happens: ingest should answer 409 when the ball differs from the saved one.
+
 ### 9.2 Starting up
 
 1. `GET http://caddy:8081/internal/state` (with the internal key) returns the teams and players, `lastSeq`, the current loop's settings (`loop_no`, teams, batting first, `rng_seed`) and all its balls. `loop` is null before the first one.
@@ -900,13 +902,14 @@ forever:
     state = apply_ball(state, ball)     # first, so we can send the score after it
     send_until_saved(ball, state)       # client.py; on 409, reload the state
     if this was a normal ball: next_at += 2.5
-    if next_at < monotonic() - 2.5: next_at = monotonic()   # far behind: don't burst
+    else: next_at = monotonic() + 2.5                              # an admin's ball
+    if next_at < monotonic() - 2.5: next_at = monotonic() + 2.5   # far behind: don't burst
     watchdog.beat()
 ```
 
 **Timing trap:** `await asyncio.sleep(2.5)` at the end adds the work time to every gap and can drift past the spec's 3 seconds. Schedule against `time.monotonic()`.
 
-**Admin balls are extra [Agreed].** They don't move `next_at`; otherwise the next normal ball could come almost 5 seconds after the last one. Admin requests wait in an `asyncio.Queue`, so two quick `/simulate` calls bowl two balls.
+**Admin balls are extra [Agreed].** After one, the next normal ball comes 2.5 seconds later, counted from now. Not `next_at += 2.5`: then it could come almost 5 seconds after the last ball. Admin requests wait in an `asyncio.Queue`, so two quick `/simulate` calls bowl two balls.
 
 **No breaks [Spec]:** "at least one ball every 3 seconds, looping forever". The next innings and the next loop start on the next tick.
 
@@ -1980,7 +1983,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☑ 2.1 | `main.py`, `errors.py`, `logging.py`, `GET /api/health` | B | 13.1, 23 | Health returns 200; bad input returns 400, not 422 |
 | ☑ 2.2 | `bus.py`, then ingest | S | 10, 11.8 | The same ball sent twice makes one row |
 | ☑ 2.3 | Template lines (C), `messages.py`, `window.py`, `state.py`, `listener.py`, `hub.py`, `/ws` | S | 8.10, 11 | A test client gets balls, and gets missed ones after reconnecting |
-| ☐ 2.4 | Simulator loop, client, `watchdog.py` | S | 9 | Kill and restart it: the match continues |
+| ☑ 2.4 | Simulator loop, client, `watchdog.py` | S | 9 | Kill and restart it: the match continues |
 | ☐ 2.5 | Worker loop with stats only; `run.py` roles | S | 12 | Stats rows update; `ROLE=all` runs everything |
 | ☐ 2.6 | `GET /matches`, `/balls`; first contract tests | B | 13.2, 22.2 | Contract tests pass |
 | ☐ 2.7 | Dockerfile, `docker-compose.yml`, Caddyfile, `ci.yml` | C | 21.2 to 21.6 | GitHub builds the image; two backends run locally |
@@ -2144,7 +2147,7 @@ Each fails alone. A backend crash doesn't stop the match; slow AI never delays a
 12. Local Postgres and Redis for development; a separate Firebase dev project.
 13. `rng_seed` per loop.
 
-**Second review, also agreed 22 Dec:** hosted Redis only with the Render fallback; admin balls don't move the schedule and are queued; apply before send; the simulator sends the next open over; paused is worked out, not stored; 4 database connections per process; Dockerfile copies `migrations/`; `apply_ball` works in place and opens innings 2; `events_for`; ingest sets the ball's time; no-ball odds; run out 50/50; no chat history while Postgres is down.
+**Second review, also agreed 22 Dec:** hosted Redis only with the Render fallback; admin balls are queued (their timing changed on 23 Dec, see 9.3); apply before send; the simulator sends the next open over; paused is worked out, not stored; 4 database connections per process; Dockerfile copies `migrations/`; `apply_ball` works in place and opens innings 2; `events_for`; ingest sets the ball's time; no-ball odds; run out 50/50; no chat history while Postgres is down.
 
 ### 28.2 Not yet proven: test early
 

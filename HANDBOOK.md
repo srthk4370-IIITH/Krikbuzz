@@ -8,14 +8,14 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 ## 1. Where we are
 
-**Updated:** Wed 23 Dec 2026
+**Updated:** Wed 23 Dec 2026, 5 PM
 
 | | |
 |---|---|
-| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend and frontend initialized with packages, no app code |
-| **Just finished** | Step 2.3: `realtime/`, `ai/templates.py`, connected in `main.py` (`lifespan` starts `run_listener` and `watch_status`). Checked with two real backends; no repo tests yet for 2.2 and 2.3, they come with 2.6. Saarthak is committing. Still open: 1.6 is 20 matches, 1.7 needs Supabase |
-| **Next** | Step 2.4, the simulator (PRD 9): `loop.py`, `client.py`, `control.py`, `watchdog.py`. After it, the match runs by itself. Not built yet from PRD 11: viewer count (11.7, comes with the worker) and swapping in AI commentary (5.1) |
-| **After that** | Saarthak (23 Dec): do as much as possible today; if we are close to finishing, deploy after that, otherwise deploy tonight. Claude's advice: deploy tonight in any case, starting by about 8 PM. Order: 2.4 simulator, 2.5 worker, 2.6, then 2.7 and 2.8 |
+| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.4: engine, database, web app, ingest, live WebSocket feed, simulator. The frontend is still the empty template |
+| **Just finished** | Step 2.4: `simulator/` and `watchdog.py`, waiting for Saarthak's commit. He found `loop.py` hard, so it has long READ comments, and we went through it together. No repo tests yet for 2.2 to 2.4, they come with 2.6. Still open: 1.6 is 20 matches, 1.7 needs Supabase |
+| **Next** | Step 2.5: worker loop with stats only, and `run.py` with the roles (PRD 12). Agree the split first |
+| **After that** | 2.6 `/matches` and `/balls` with the first contract tests, then 2.7 and 2.8 (Docker, Supabase, AWS). Saarthak's rule: do as much as possible today; deploy after finishing if we are close, otherwise deploy tonight. We are not close, so: start deploying by about 8 PM, even if the worker isn't done |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -40,7 +40,6 @@ Simulator → Caddy → one backend → **Postgres, then Redis** → both backen
 - **Don't assume.** Ask when something isn't obvious, but don't ask about what is. Don't overthink, and don't invent facts: check, or say it's unverified.
 - **Be very critical** of the design, then give a clear recommendation. If a new tool doesn't make life easier, say no.
 - **Saarthak writes the core;** Claude gives hints and reviews. Later Claude may fill in bigger chunks, with approval each time.
-- **How we split each step (23 Dec):** Claude writes only skeletons, Saarthak reviews them and fills in what he can, Claude wraps up. Every TODO gets its own IDEA, WHY and EXAMPLE (same syntax, a tea shop as the topic). The harder the file, the less Claude writes. Boring files come almost complete, with `# READ:` comments that Saarthak reads and may delete.
 - **Keep parts separate.** Each file has one job with little overlap, because that makes the code easier to write.
 - **Follow the spec page exactly.** Page 3 of the handwritten notes is to be ignored.
 - **Think about who tests it:** judges use it normally, so don't over-engineer against extreme use.
@@ -49,6 +48,49 @@ Simulator → Caddy → one backend → **Postgres, then Redis** → both backen
 - **Experience:** knows Cloudflare; knows of AWS but hasn't used it much; new to Caddy and nginx. Go step by step on 23 Dec.
 - **Context gets cleared often.** This file is the only memory we share, so keep it current.
 - When Saarthak's words could mean two things, check first. Claude once took "Redis on another server" to mean always; it meant only for the Render fallback.
+
+### How we do each step
+
+1. Claude explains what the step does, lists its files with their difficulty, and suggests who writes what. Saarthak decides.
+2. Claude writes the files. **The harder the file, the less Claude writes.** Hard and core files are skeletons with TODOs. Boring files come almost complete, with READ comments.
+3. Before handing over, Claude fills in the TODOs on a **throwaway copy** and tests it with its own temporary database, so we know the design works. The real files keep their TODOs.
+4. Claude gives an order to work in: small functions first, and a function before the ones that call it.
+5. Saarthak fills in what he can, and says "wrap up". Claude keeps his code, fixes mistakes, finishes the rest, connects it in `main.py` and runs the checks again.
+6. Claude shows his mistakes in a table: what he wrote, the problem, what it is now. Also what he got right.
+7. Claude ticks the PRD step, updates this file, and gives the `git add` and `git commit` commands. Saarthak commits and says "committed". Then the next step.
+
+He may read an earlier file while Claude writes the next skeleton. If he says he doesn't follow, explain the idea first, with a small example, and only then the code.
+
+### Comment format
+
+**TODO**, in files Saarthak fills in. Every TODO has its own IDEA, WHY and EXAMPLE. The example shows the same syntax on another topic, a tea shop, so it isn't the answer. "Yours" is optional, for the names to use.
+
+```python
+# TODO 3: do we have it already? Then return
+#   IDEA:    compare ball.seq with live.last_seq.
+#   WHY:     ingest publishes a ball again when the simulator repeats it. Applying it
+#            twice would count its runs twice.
+#   EXAMPLE: if order.number <= shop.last_order:
+#                return
+#   Yours:   ...
+raise NotImplementedError
+```
+
+**READ**, in finished code he reviews. It says why, not what. He may delete it after reading.
+
+```python
+# READ: finally runs after an error too. Without it, fans who left would stay in the list
+```
+
+When Claude wraps up a TODO, the notes shrink to a short comment saying why. Until all TODOs in a file are done, he shouldn't run `ruff --fix`: it deletes imports he still needs.
+
+### Running the simulator
+
+From `backend/`, next to the backend on 8000: `uv run uvicorn app.simulator.control:app --port 8100`. `control.py` starts the loop as a task; imports go one way, `control` → `loop` → `client`. For step 2.5: `Watchdog(name)` is a class, so the worker makes its own.
+
+### Testing on a copy
+
+Copy `app/`, `scripts/` and `migrations/` to a temporary folder with its own `.env`, create a temporary database in the local Postgres (`createdb`), migrate, seed, test, then drop it. Never test on the real `krikbuzz` database. Two copies can run at once with different ports and a different channel name in `bus.py`.
 
 ### Things that are easy to get wrong
 
@@ -90,7 +132,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Public address | Cloudflare Worker (`workers.dev`) → DuckDNS name → Caddy | No money for a domain. Rejected Cloudflare Tunnel: a stable address needs an owned domain |
 | Hosting | AWS t3.small, Mumbai, on free credit | Half a day at most on 23 Dec, then Render instead |
 | Match | `demo` never ends; `seq` never resets; each T20 is a loop; 6 loops a season | Spec wants an endless match |
-| `/simulate` | Admin balls are extra, queued, and don't move the schedule | Otherwise the gap between balls could pass the spec's 3 s |
+| `/simulate` | Admin balls are extra and queued | Two quick calls bowl two balls. Timing: see "Extra balls" below |
 | Next open over | Simulator sends it with each ball, plus the score after the ball | Ingest can't know when an innings ends |
 | Engine | `apply_ball` works in place and opens innings 2; `events_for(state, ball)` runs after it; ingest sets the ball's time | Copying the state every ball is slow; the engine has no clock |
 | No-ball and run out | No-ball bat runs: 0 50%, 1 30%, 4 12%, 6 8%. Run out: striker or non-striker, 50/50 | Simple, realistic enough |
@@ -124,6 +166,9 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Team names | Live messages use the short name (`CTC`), the scorecard the full one | As in PRD 11.5. `messages.py` swaps it in; the engine is unchanged |
 | Heartbeat | Sent per fan from `send_all`, only after 4 s with nothing else to send; carries `latestSeq` (PRD 11.5, 11.6) | The website reconnects after 10 s of silence, and a paused match is silent. Not through `broadcast`: it would pile up in slow fans' queues |
 | Next bowler | Only roles `bowler` and `allrounder` (7 per team; batters who can bowl never do). One weighted pick, weight = `bowl_skill * overs_left` (Saarthak's idea) | Rejected "most overs left first": every bowler got 2 or 3 overs. Still can't get stuck: with 6 bowlers, the other five hold 20 overs and only 19 are gone before over 20. With 5 it can |
+| Number of simulators | Assume exactly one; no check in ingest. Written in PRD 9.1 | Saarthak: a fair assumption. Rejected for now: ingest answers 409 when a "duplicate" ball differs from the saved one. It is the fix if two ever overlap (Render deploys) |
+| After an outage | More than one interval behind: `next_at = monotonic() + interval` (PRD 9.3 changed) | With `monotonic()` two balls came 0.03 s apart |
+| Extra balls | The next normal ball comes one interval after an admin's ball. Replaces "admin balls don't move the schedule" | Saarthak's rule: silence is still at most about 2.5 s, and a forced six isn't followed by a ball 0.1 s later. The old reason, a gap of almost 5 s, was only true for `next_at += interval` |
 
 ---
 
@@ -149,6 +194,10 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 23 Dec | Tested the 2.2 design with the TODOs filled in on a throwaway copy: one full match | 221 balls, about 25 ms each. The same ball sent 3 times at once makes one row. Skipping ahead: 409. Redis off: 200 after 1 s. Postgres off: 503 after 2 s. State rebuilt mid-match is identical |
 | 23 Dec | Tested the 2.3 design with the TODOs filled in on a throwaway copy: two backends, about 460 balls | 25 fans joining while balls flew: none missed or repeated. Redis cut: both backends filled the gap. One backend killed and restarted: same score as the other. Reconnecting with `since` gives exactly the missed balls |
 | 23 Dec | Tested the heartbeat on the same copy | Live match: none sent. Paused: one every 4 s. Balls landing right at the 4 s limit: none lost. Leaving, a dropped connection and coming back with `since` all work |
+| 23 Dec | Tested the 2.4 design with the TODOs filled in on a throwaway copy | Killed 6 times over 4 matches, 797 balls: none missing or repeated. Normal gaps 2.49 to 2.52 s, admin balls don't move them. Backend off for 13 s: same ball sent until saved. 409: match reloaded. A frozen loop exits after about 12 s |
+| 23 Dec | Two simulators at once, the second started 4 s later | Bad: their balls mix, because ingest answers "duplicate" even if the ball is a different one, and backends log "Our score is wrong". Not fixed on purpose, see Decisions |
+| 23 Dec | Wrapped up 2.4 and ran the same checks on a copy of the real files | All pass: 6 kills, 13 s without a backend, 409, freeze. After the outage the next ball came 2.54 s later |
+| 23 Dec | Saarthak's extra-ball rule, on a copy | Works: 2.53 s from the last of three admin balls to the next normal one (was 1.37). Three quick calls still bowl three balls |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
