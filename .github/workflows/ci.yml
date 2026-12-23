@@ -1,5 +1,5 @@
 # GitHub runs this on its own machines after every push. PRD 21.6.
-#   backend    lint and unit tests
+#   backend    lint, unit tests and contract tests
 #   frontend   does it still build?
 #   image      only on main, and only if the backend passed: build the Docker image and put it
 #              in GitHub's registry (ghcr.io). The server downloads it from there
@@ -18,6 +18,17 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    # A Postgres next to the job, for the contract tests. The same as on your laptop.
+    # The health check makes GitHub wait until it is ready
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: dev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s
+          --health-timeout 5s --health-retries 15
     defaults:
       run:
         working-directory: backend
@@ -30,8 +41,7 @@ jobs:
       - run: uv sync --frozen
       # Tortoise writes the migrations, so their style is not ours to fix
       - run: uv run --no-sync ruff check --exclude migrations .
-      # Contract tests join here, with Postgres and Redis services, once they exist
-      - run: uv run --no-sync pytest tests/unit
+      - run: uv run --no-sync pytest tests/unit tests/contract
 
   frontend:
     runs-on: ubuntu-latest

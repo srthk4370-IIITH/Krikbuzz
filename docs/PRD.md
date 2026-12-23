@@ -1931,8 +1931,8 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☑ 2.3 | Template lines (C), `messages.py`, `window.py`, `state.py`, `listener.py`, `hub.py`, `/ws` | S | 8.10, 11 | A test client gets balls, and gets missed ones after reconnecting |
 | ☑ 2.4 | Simulator loop, client, `watchdog.py` | S | 9 | Kill and restart it: the match continues |
 | ☑ 2.5 | Worker loop with stats only; `run.py` roles | S | 12 | Stats rows update; `ROLE=all` runs everything |
-| ☐ 2.6 | `GET /matches`, `/balls`; first contract tests | B | 13.2, 22.2 | Contract tests pass |
-| ☐ 2.7 | Dockerfile, `docker-compose.yml`, Caddyfile, `ci.yml` | C | 21.2 to 21.6 | GitHub builds the image; two backends run locally |
+| ☑ 2.6 | `GET /matches`, `/balls`; first contract tests | B | 13.2, 22.2 | Contract tests pass |
+| ☑ 2.7 | Dockerfile, `docker-compose.yml`, Caddyfile, `ci.yml` | C | 21.2 to 21.6 | GitHub builds the image; two backends run locally |
 | ☐ 2.8 | **AWS, half a day maximum:** VM, DuckDNS, Caddy, Cloudflare Worker with a simple test page | B | 20, 21.5 | Balls reach your phone through the `workers.dev` link, on mobile data too |
 
 **Not live by tonight? Move to Render (21.7), with Redis Cloud for Redis.**

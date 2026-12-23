@@ -12,10 +12,10 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 | | |
 |---|---|
-| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.5: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`. The frontend is still the empty template |
-| **Just finished** | Step 2.5: `worker/`, `run.py`. And the 2.7 files (Dockerfile, `docker-compose.yml`, Caddyfile, `ci.yml`), tested on the laptop only; 2.7 is ticked when GitHub has built the image. Both wait for Saarthak's commit. No repo tests yet for 2.2 to 2.5, they come with 2.6. Still open: 1.6 is 20 matches, 1.7 needs Supabase |
-| **Next** | Step 2.6: `GET /matches`, `/balls`, and the first contract tests (PRD 13.2, 22.2). Agree the split first |
-| **After that** | 3.x: login, predictions with `finish.py`, chat, `/simulate`. Deployment (2.8) after that. Saarthak on 23 Dec, 6 PM: finish the building first, then think about deployment. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet. This replaces the earlier plan to deploy tonight |
+| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files. The frontend is still the empty template |
+| **Just finished** | Step 2.6: `matches/routes.py`, 24 contract tests, Postgres in `ci.yml`. Waits for Saarthak's commit; the new CI job has not run yet. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
+| **Next** | Step 3.1: `chat/moderation.py` (PRD 16.3) and the Firebase project (Saarthak creates it). His `.env` has no Firebase, OpenAI or admin values yet. Agree the split first |
+| **After that** | 3.2 to 3.6 in PRD order, tonight if possible, split as today (skeletons for Saarthak, no shortcuts). AWS (2.8) is skipped for now, maybe late tonight. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet. For 3.1 he must create the Firebase project himself |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -82,7 +82,7 @@ raise NotImplementedError
 # READ: finally runs after an error too. Without it, fans who left would stay in the list
 ```
 
-When Claude wraps up a TODO, the notes shrink to a short comment saying why. Until all TODOs in a file are done, he shouldn't run `ruff --fix`: it deletes imports he still needs.
+When Claude wraps up a TODO, the notes shrink to a short comment saying why. On easy files, typing syntax slows him down more than it teaches (he said so in 2.6). Give him skeletons for real logic, not for shaping JSON. Until all TODOs in a file are done, he shouldn't run `ruff --fix`: it deletes imports he still needs.
 
 ### Running the simulator
 
@@ -172,6 +172,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Worker, database away | Repeat the same ball; the cursor stays. A bug in our code is logged and skipped (PRD 12.3 changed) | A later ball doesn't repair a batter who is out |
 | `finish.py` | Step 3.3, with prediction scoring | It was in no roadmap step; 3.6 needs it |
 | Worker's doorbell | Redis is read in its own task, which only sets an `asyncio.Event` | With Redis down, subscribing fails; the worker must go on reading Postgres every 3 s |
+| Contract tests | Run the real app against a separate `krikbuzz_test` database, made and dropped each time; empty `REDIS_URL`. Run: `uv run pytest tests/contract -q` | With the real Redis, a match running at the same time would get the test balls: the channel name is the same. The chat limit (3.4) will need Redis, so look at this again there |
+| `GET /balls` | Joins the window's JSON texts, no dicts | Up to 1,500 balls: turning them into dicts and back would hold up live balls |
 
 ---
 
