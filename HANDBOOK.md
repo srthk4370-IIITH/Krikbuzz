@@ -13,9 +13,9 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend and frontend initialized with packages, no app code |
-| **Just finished** | Step 2.2: `bus.py`, `ingest/`, router added in `main.py`. Checked with a throwaway script (one full match, duplicates, Redis and Postgres off); no repo tests yet, they come with the contract tests in 2.6. Saarthak is reading `ingest/service.py` and will commit. Still open: 1.6 is 20 matches, 1.7 needs Supabase |
-| **Next** | Wait for Saarthak to say "committed". Then decide together what 2.3 (WebSockets, PRD 8.10 and 11) contains and who does what. Claude writes that skeleton while he reads |
-| **After that** | Saarthak (23 Dec): do as much as possible today; if we are close to finishing, deploy after that, otherwise deploy tonight. Claude's advice: deploy tonight in any case, starting by about 8 PM. Order: 2.3 WebSockets, 2.4 simulator, 2.5 worker, 2.6, then 2.7 and 2.8 |
+| **Just finished** | Step 2.3: `realtime/`, `ai/templates.py`, connected in `main.py` (`lifespan` starts `run_listener` and `watch_status`). Checked with two real backends; no repo tests yet for 2.2 and 2.3, they come with 2.6. Saarthak is committing. Still open: 1.6 is 20 matches, 1.7 needs Supabase |
+| **Next** | Step 2.4, the simulator (PRD 9): `loop.py`, `client.py`, `control.py`, `watchdog.py`. After it, the match runs by itself. Not built yet from PRD 11: viewer count (11.7, comes with the worker) and swapping in AI commentary (5.1) |
+| **After that** | Saarthak (23 Dec): do as much as possible today; if we are close to finishing, deploy after that, otherwise deploy tonight. Claude's advice: deploy tonight in any case, starting by about 8 PM. Order: 2.4 simulator, 2.5 worker, 2.6, then 2.7 and 2.8 |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -40,7 +40,7 @@ Simulator → Caddy → one backend → **Postgres, then Redis** → both backen
 - **Don't assume.** Ask when something isn't obvious, but don't ask about what is. Don't overthink, and don't invent facts: check, or say it's unverified.
 - **Be very critical** of the design, then give a clear recommendation. If a new tool doesn't make life easier, say no.
 - **Saarthak writes the core;** Claude gives hints and reviews. Later Claude may fill in bigger chunks, with approval each time.
-- **How we split each step (23 Dec):** Claude writes only skeletons, Saarthak reviews them and fills in what he can, Claude wraps up. Every TODO gets its own IDEA, WHY and EXAMPLE (same syntax, a tea shop as the topic).
+- **How we split each step (23 Dec):** Claude writes only skeletons, Saarthak reviews them and fills in what he can, Claude wraps up. Every TODO gets its own IDEA, WHY and EXAMPLE (same syntax, a tea shop as the topic). The harder the file, the less Claude writes. Boring files come almost complete, with `# READ:` comments that Saarthak reads and may delete.
 - **Keep parts separate.** Each file has one job with little overlap, because that makes the code easier to write.
 - **Follow the spec page exactly.** Page 3 of the handwritten notes is to be ignored.
 - **Think about who tests it:** judges use it normally, so don't over-engineer against extreme use.
@@ -54,6 +54,8 @@ Simulator → Caddy → one backend → **Postgres, then Redis** → both backen
 
 - After the last ball of innings 1, the state already points at innings 2. Use `state.innings[ball.innings - 1]` for that ball's score and events.
 - Save to Postgres, then publish to Redis. Never the other way round.
+- In a task that must run forever, put the `try` inside the `while`, not around it.
+- Never remove from a set while looping over it. Loop over `list(...)`.
 - Never use a bare `except:` in async code. It also catches the cancel signal that `asyncio.timeout` and shutdown rely on.
 - A forgotten `await` gives a coroutine, which always counts as true in an `if`.
 - No `await` between filling a fan's queue and adding it to the live list.
@@ -119,6 +121,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | New loop | The backend draws the seed and the toss when it creates the loop; the simulator sends only `loopNo` | The PRD didn't say who. Asking twice gives the same loop |
 | `/internal/state` | Also returns teams and players | The simulator needs them and can't read the database; the PRD lists only loop settings and balls |
 | Ingest time limits | 2 s for a ball, 1 s of that for Redis | The simulator gives up after 3 s |
+| Team names | Live messages use the short name (`CTC`), the scorecard the full one | As in PRD 11.5. `messages.py` swaps it in; the engine is unchanged |
+| Heartbeat | Sent per fan from `send_all`, only after 4 s with nothing else to send; carries `latestSeq` (PRD 11.5, 11.6) | The website reconnects after 10 s of silence, and a paused match is silent. Not through `broadcast`: it would pile up in slow fans' queues |
 | Next bowler | Only roles `bowler` and `allrounder` (7 per team; batters who can bowl never do). One weighted pick, weight = `bowl_skill * overs_left` (Saarthak's idea) | Rejected "most overs left first": every bowler got 2 or 3 overs. Still can't get stuck: with 6 bowlers, the other five hold 20 overs and only 19 are gone before over 20. With 5 it can |
 
 ---
@@ -143,6 +147,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 22 Dec | Tried `models.py` with a filled-in copy of `config`, `db` and `seed`, on a temporary local database | Works: one migration, "No changes detected" after it, seeding twice is safe, a full match saved and rebuilt is identical. Found on the way: never use `generated=False` (each `makemigrations` then drops and recreates the id); composite indexes need column names (`match_id`, not `match`); Tortoise does not index foreign keys by default |
 | 23 Dec | Tested 2.1 with real and failing routes | 200, 400, 404, 405, 429 and 500 all have our shape, a request id and CORS headers. With Postgres off, a request fails after about 2 s with a 500, and health still answers |
 | 23 Dec | Tested the 2.2 design with the TODOs filled in on a throwaway copy: one full match | 221 balls, about 25 ms each. The same ball sent 3 times at once makes one row. Skipping ahead: 409. Redis off: 200 after 1 s. Postgres off: 503 after 2 s. State rebuilt mid-match is identical |
+| 23 Dec | Tested the 2.3 design with the TODOs filled in on a throwaway copy: two backends, about 460 balls | 25 fans joining while balls flew: none missed or repeated. Redis cut: both backends filled the gap. One backend killed and restarted: same score as the other. Reconnecting with `since` gives exactly the missed balls |
+| 23 Dec | Tested the heartbeat on the same copy | Live match: none sent. Paused: one every 4 s. Balls landing right at the 4 s limit: none lost. Leaving, a dropped connection and coming back with `since` all work |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
@@ -155,7 +161,6 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 
 Nothing here blocks the engine.
 
-- Team names: PRD 11.5 shows `battingTeam` as the short name (`CTC`), but `MatchState.teams` holds only full names, so `score_view` gives the full name. Settle before `messages.py` (23 Dec).
 - Redis Cloud, only if we use Render: check the region. Traffic limits (about 5 GB a month, 100 operations a second) come from third-party pages, so check those too.
 - Supabase: check that Pool Size is 15.
 - More to test early: PRD 28.2.

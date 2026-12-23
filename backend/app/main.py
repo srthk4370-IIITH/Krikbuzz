@@ -6,6 +6,7 @@ Run it from backend/:  uv run uvicorn app.main:app --reload
   --reload  = restart when a file is saved
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -13,23 +14,36 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.bus import bus
 from app.db import close_db, init_db
 from app.errors import add_error_handlers, crash_response
 from app.ingest.routes import router as ingest_router
 from app.logging import request_id, setup_logging
+from app.realtime.listener import run_listener, watch_status
+from app.realtime.routes import router as realtime_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     setup_logging()
     await init_db()
+    # These run next to the requests for as long as the app is up. Keep them in a variable:
+    # Python may throw away a task that nothing refers to
+    tasks = [asyncio.create_task(run_listener()), asyncio.create_task(watch_status())]
+
     yield
+
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+    await bus.close()
     await close_db()
 
 
 app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
 add_error_handlers(app)
 app.include_router(ingest_router)
+app.include_router(realtime_router)
 
 
 @app.middleware("http")

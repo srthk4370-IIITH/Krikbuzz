@@ -1093,6 +1093,7 @@ The **only** place message JSON is built, so REST and socket balls always match.
 { "type": "leaderboard", "loopNo": 57, "over": 13, "top": [ { "rank": 1, "name": "Asha", "points": 33, "exact": 3 } ] }
 { "type": "innings_summary", "loopNo": 57, "innings": 1, "text": "...", "highlights": [ ] }
 { "type": "status", "status": "paused" }
+{ "type": "heartbeat", "latestSeq": 826 }
 { "type": "chat_deleted", "id": 991 }
 ```
 
@@ -1100,7 +1101,8 @@ The **only** place message JSON is built, so REST and socket balls always match.
 
 ### 11.6 Client rules (frontend `lib/socket.ts`)
 
-- No message for 10 seconds: close and reconnect.
+- No message for 10 seconds, heartbeats included: close and reconnect. The server sends a fan a `heartbeat` after 4 seconds with nothing else to send, so a paused match doesn't cause reconnects.
+- A heartbeat never changes the highest `seq`. If its `latestSeq` is above ours, we missed something: reconnect with `since`.
 - Wait before reconnecting: 1, 2, 4, 8, then at most 15 seconds, each × a random 0.5 to 1.5. Reset after a good connection.
 - Remember the highest `seq`; ignore any ball at or below it.
 - Reconnect immediately when the phone comes online or the tab becomes visible.
@@ -1977,7 +1979,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 |---|---|---|---|---|
 | ☑ 2.1 | `main.py`, `errors.py`, `logging.py`, `GET /api/health` | B | 13.1, 23 | Health returns 200; bad input returns 400, not 422 |
 | ☑ 2.2 | `bus.py`, then ingest | S | 10, 11.8 | The same ball sent twice makes one row |
-| ☐ 2.3 | Template lines (C), `messages.py`, `window.py`, `state.py`, `listener.py`, `hub.py`, `/ws` | S | 8.10, 11 | A test client gets balls, and gets missed ones after reconnecting |
+| ☑ 2.3 | Template lines (C), `messages.py`, `window.py`, `state.py`, `listener.py`, `hub.py`, `/ws` | S | 8.10, 11 | A test client gets balls, and gets missed ones after reconnecting |
 | ☐ 2.4 | Simulator loop, client, `watchdog.py` | S | 9 | Kill and restart it: the match continues |
 | ☐ 2.5 | Worker loop with stats only; `run.py` roles | S | 12 | Stats rows update; `ROLE=all` runs everything |
 | ☐ 2.6 | `GET /matches`, `/balls`; first contract tests | B | 13.2, 22.2 | Contract tests pass |

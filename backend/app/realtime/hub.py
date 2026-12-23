@@ -1,0 +1,57 @@
+"""The fans connected to this backend. PRD 11.4.
+
+IDEA: every fan has their own queue, like a letterbox. A new ball is dropped into every
+letterbox, which is instant. A separate task per fan empties it over their connection, as
+fast as their phone can take it. So one fan on a bad network never slows the others.
+
+READ: this file knows nothing about Redis, Postgres or WebSockets.
+"""
+
+import asyncio
+from dataclasses import dataclass, field
+
+from app.config import settings
+
+
+@dataclass(eq=False)  # READ: eq=False lets us keep clients in a set
+class Client:
+    # Room for the whole window, plus 500 live messages for a fan who is slow
+    queue: asyncio.Queue[str] = field(
+        default_factory=lambda: asyncio.Queue(maxsize=settings.replay_window + 500)
+    )
+    # Set when their letterbox is full. The /ws route sees it and hangs up
+    too_slow: asyncio.Event = field(default_factory=asyncio.Event)
+
+
+class Hub:
+    def __init__(self) -> None:
+        self.clients: set[Client] = set()
+
+    # READ: connect is "def", not "async def", and that is the cleverest part of the backend.
+    #
+    # Python runs one task at a time, and only switches to another at an await. There is no
+    # await here, so nothing else can run between filling the letterbox and joining the
+    # list. If a ball could arrive in that gap, this fan would miss it, and never know.
+    #
+    # That is why we need no lock. Add one await here, and the bug appears.
+    def connect(self, snapshot: str, missed: list[str]) -> Client:
+        c = Client()
+        c.queue.put_nowait(snapshot)
+        for m in missed:
+            c.queue.put_nowait(m)
+        self.clients.add(c)
+        return c
+
+    def broadcast(self, text: str) -> None:
+        for c in list(self.clients):  # a copy, because disconnect changes the real one
+            try:
+                c.queue.put_nowait(text)
+            except asyncio.QueueFull:
+                c.too_slow.set()
+                self.disconnect(c)
+
+    def disconnect(self, client: Client) -> None:
+        self.clients.discard(client)  # no error if they are already gone
+
+
+hub = Hub()
