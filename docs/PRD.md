@@ -392,7 +392,7 @@ Krikbuzz/
 | GitHub | New **public** repo, created after 21 Dec | Repo URL |
 | Supabase | New project, region **South Asia (Mumbai)** | Session pooler connection string (port 5432), from the Connect dialog |
 | Redis Cloud | **Only for the Render fallback.** Free database (30 MB, 30 connections), in the region nearest the Render service | Connection URL with its password, for `REDIS_URL` |
-| Firebase | New project, enable Email/Password sign-in | Web API key, web app config, a service account JSON (Project settings → Service accounts) |
+| Firebase | New project, enable Email/Password and Google sign-in | Web API key, web app config, a service account JSON (Project settings → Service accounts) |
 | OpenAI | Check balance; **auto-recharge off**; check Limits page | API key, requests per minute for your model and for moderation |
 | Cloudflare | Free account | Your `workers.dev` subdomain |
 | AWS | Already have it; confirm **Free plan** and credit | Credit amount and expiry |
@@ -1339,6 +1339,12 @@ Step 4. Firebase errors (`INVALID_LOGIN_CREDENTIALS`, `EMAIL_NOT_FOUND`, `INVALI
 - Sign up through **our** endpoint (so the name is checked), then `signInWithEmailAndPassword` with the Firebase web SDK.
 - Before each request: `await auth.currentUser.getIdToken()`. The SDK refreshes it automatically. Don't store tokens in `localStorage` yourself.
 
+**Sign in with Google [Agreed 23 Dec], as an extra.** Email and password stay, because the spec requires signup and login endpoints.
+- Website only: a "Continue with Google" button, `signInWithPopup(auth, new GoogleAuthProvider())`. It gives the same kind of token, so every request after that is the same.
+- Backend: no new endpoint. The first request with the token has no `users` row, and 14.3 creates it, with the name check.
+- Firebase console: enable Google, and add our `workers.dev` address under Authentication → Settings → Authorized domains, or the popup is refused.
+- **Trap:** we don't verify emails. If someone signs up with a password and later uses Google with the same address, Firebase removes the password. So the admin and the testers' accounts must not use an address somebody signs in to Google with.
+
 ### 14.5 Admin
 
 `create_admin.py` reads `ADMIN_EMAIL` and `ADMIN_PASSWORD` from the environment, creates the user if needed, and calls `auth.set_custom_user_claims(uid, {"role": "admin"})`. Run once per environment. **Never give admin because an email matches**: if that account didn't exist yet, anyone could register the email first.
@@ -1908,6 +1914,18 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 - After every step: run the tests, update `HANDBOOK.md`, commit. The spec wants commits spread across the days.
 - At 5 to 8 hours a day the core fits; extras are tight. If a day overflows, move the unfinished steps to the top of the next day, and cut in the order given in section 1.
 
+**New order [Agreed 23 Dec].** It replaces the order of the days below. The step numbers stay the same:
+
+1. **Rest of the backend:** 3.1 to 3.6
+2. **AI:** 5.1 commentary, 5.2 Ask, 5.3 innings summary (the backend parts; their screens come with the website)
+3. **Basic website:** 4.1 to 4.5
+4. **Put it online:** 2.8, 3.7, 4.7, with Supabase (1.7)
+5. **Polish website and backend:** 4.6, 5.4 graphs, 5.5 PWA, 6.1 limits
+6. **Finish:** 6.2, 5.6 and 6.4 docs, 6.5 submit
+7. **Anything extra, if there is time:** 6.3
+
+**Limit:** online by the night of 25 Dec, even if the website is still ugly, because AWS is new to us and points only count on the live link.
+
 ### Tue 22 Dec: the cricket engine
 
 | ☐ | Step | Who | Read | Done when |
@@ -1941,7 +1959,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
-| ☐ 3.1 | Firebase project (and one for dev); `moderation.py`, needed for names at signup | S | 6.1, 16.3 | Clean and abusive examples get the right verdict |
+| ☑ 3.1 | Firebase project (and one for dev); `moderation.py`, needed for names at signup | S | 6.1, 16.3 | Clean and abusive examples get the right verdict |
 | ☐ 3.2 | Signup, login, `deps.py`, `create_admin.py`; 120-signup test | S | 14 | Fan and admin tokens work |
 | ☐ 3.3 | Predictions: place, scoring in worker, leaderboard; `finish.py` (end of innings and match) | S | 12.3, 15 | Points appear after each over; a finished T20 has its result and scorecard saved |
 | ☐ 3.4 | Chat: rate limit, send, history | S | 16 | 6th message gets 429; abuse gets 422 |

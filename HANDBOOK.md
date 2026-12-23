@@ -12,10 +12,10 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 | | |
 |---|---|
-| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files. The frontend is still the empty template |
-| **Just finished** | Step 2.6: `matches/routes.py`, 24 contract tests, Postgres in `ci.yml`. Waits for Saarthak's commit; the new CI job has not run yet. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
-| **Next** | Step 3.1: `chat/moderation.py` (PRD 16.3) and the Firebase project (Saarthak creates it). His `.env` has no Firebase, OpenAI or admin values yet. Agree the split first |
-| **After that** | 3.2 to 3.6 in PRD order, tonight if possible, split as today (skeletons for Saarthak, no shortcuts). AWS (2.8) is skipped for now, maybe late tonight. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet. For 3.1 he must create the Firebase project himself |
+| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files, moderation (3.1). The frontend is still the empty template |
+| **Just finished** | Step 3.1: `chat/moderation.py`. Saarthak wrote steps 1 to 4, Claude fixed 1 and 2 and wrote 5. The 40 real messages are untested until `OPENAI_API_KEY` is in `.env`. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
+| **Next** | Step 3.2, accounts (PRD 14): signup, login, `deps.py`, `create_admin.py`, 120-signup test. Saarthak wants to move fast. The Firebase service account works. Still missing in `.env`: `FIREBASE_WEB_API_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (needed for 3.2), `OPENAI_API_KEY` |
+| **After that** | Saarthak's order (PRD 25): rest of the backend (3.3 to 3.6) → AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -63,17 +63,17 @@ He may read an earlier file while Claude writes the next skeleton. If he says he
 
 ### Comment format
 
-**TODO**, in files Saarthak fills in. Every TODO has its own IDEA, WHY and EXAMPLE. The example shows the same syntax on another topic, a tea shop, so it isn't the answer. "Yours" is optional, for the names to use.
+**STEP**, in files Saarthak fills in. Changed on 23 Dec: the old IDEA / WHY / EXAMPLE notes with a tea shop were too vague for him. He wants to write whole files, with much more detail. `chat/moderation.py` is the model to copy (in git, before he filled it in):
+- The top of the file shows the finished file at work: one real input, followed through every function.
+- One real value goes through all the small changes, with the result after each line: `"You 1 D 1 0 T"` → `"you 1 d 1 0 t"` → `"you i d i o t"`.
+- For each line, name the exact Python tool and show what it gives. Syntax he can't guess (regex, asyncio) is there to copy.
+- Real cricket data from this project, not another topic.
+- Say what goes wrong if it's done differently, with an example.
+- Steps are numbered, and each has its own tests: `pytest ... -k step1`.
 
 ```python
-# TODO 3: do we have it already? Then return
-#   IDEA:    compare ball.seq with live.last_seq.
-#   WHY:     ingest publishes a ball again when the simulator repeats it. Applying it
-#            twice would count its runs twice.
-#   EXAMPLE: if order.number <= shop.last_order:
-#                return
-#   Yours:   ...
-raise NotImplementedError
+#   b) swap the fake letters back                  "you i d i o t"
+#      Tool: text.translate(SWAPS). SWAPS is above: @ to a, 0 to o, 1 to i, 3 to e, $ to s
 ```
 
 **READ**, in finished code he reviews. It says why, not what. He may delete it after reading.
@@ -82,7 +82,7 @@ raise NotImplementedError
 # READ: finally runs after an error too. Without it, fans who left would stay in the list
 ```
 
-When Claude wraps up a TODO, the notes shrink to a short comment saying why. On easy files, typing syntax slows him down more than it teaches (he said so in 2.6). Give him skeletons for real logic, not for shaping JSON. Until all TODOs in a file are done, he shouldn't run `ruff --fix`: it deletes imports he still needs.
+When Claude wraps up a TODO, the notes shrink to a short comment saying why. Until all TODOs in a file are done, he shouldn't run `ruff --fix`: it deletes imports he still needs.
 
 ### Running the simulator
 
@@ -174,6 +174,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Worker's doorbell | Redis is read in its own task, which only sets an `asyncio.Event` | With Redis down, subscribing fails; the worker must go on reading Postgres every 3 s |
 | Contract tests | Run the real app against a separate `krikbuzz_test` database, made and dropped each time; empty `REDIS_URL`. Run: `uv run pytest tests/contract -q` | With the real Redis, a match running at the same time would get the test balls: the channel name is the same. The chat limit (3.4) will need Redis, so look at this again there |
 | `GET /balls` | Joins the window's JSON texts, no dicts | Up to 1,500 balls: turning them into dicts and back would hold up live balls |
+| Google sign-in | Added as an extra to email and password (PRD 14.4). Backend: nothing new, `deps.py` creates the missing `users` row. Website: one button | Saarthak's idea. Email and password must stay: the spec requires those endpoints |
+| Order of work | Backend → AI → basic website → online → polish → finish → extras | Saarthak. The risk we know: AWS is new to him and now comes late. So: online by the night of 25 Dec, even if the website is still ugly. The server files are tested, and Render is the fallback |
 
 ---
 
@@ -206,6 +208,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 23 Dec | Tested the 2.5 design with the TODOs filled in on a throwaway copy | Worker killed 6 times, Postgres cut for 1 s and 13 s, and Redis missing: every stats row equals a replay of the balls (169 rows). `ROLE=all` runs everything and stops cleanly |
 | 23 Dec | Ran the 2.7 files on the laptop: whole stack, two backends, own Postgres | Ball gaps 2.496 to 2.502 s. 10 fans through Caddy: nothing missed. Backend 1 killed: fans on backend 2 in 0.5 s, worst ball gap 2.80 s. Every container stops within 2 s. About 280 MB in all. Not tested: HTTPS, DuckDNS, Cloudflare, Supabase, real GitHub Actions, AWS |
 | 23 Dec | Wrapped up 2.5 and ran the same checks on a copy of the real files | All pass: 158 stats rows compared with a replay, 0 wrong. The image builds and imports every part |
+| 23 Dec | Wrapped up 3.1 | 130 unit tests pass, 1 skipped (the 40 real messages, needs the OpenAI key). `ruff format` without `--line-length 100` rewraps everything: don't run it on the whole project |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
