@@ -13,7 +13,7 @@ Start at the bottom and go up. Each function calls the ones above it:
       work            read new balls, process them, wait for the bell
         load_progress   where is the bookmark? What was the score there?
         process         one ball: count it, run the jobs, move the bookmark
-          run_jobs        stats now; points and commentary later
+          run_jobs        stats, points, end of innings and match; commentary later
 """
 
 import asyncio
@@ -30,6 +30,8 @@ from app.engine.rules import apply_ball, start_innings
 from app.engine.types import Ball, MatchState, Player
 from app.matches.service import to_engine_ball
 from app.watchdog import Watchdog
+from app.worker.finish import finish
+from app.worker.scoring import score_over
 from app.worker.stats import save_stats
 
 log = logging.getLogger(__name__)
@@ -47,8 +49,8 @@ DATABASE_ERRORS = (
     asyncpg.InterfaceError,
 )
 
-# READ: a list of functions, run in this order for every ball. Points come next, in step 3.3
-JOBS = [save_stats]
+# READ: a list of functions, run in this order for every ball
+JOBS = [save_stats, score_over, finish]
 
 watchdog = Watchdog("worker")
 doorbell = asyncio.Event()  # READ: a flag to wait for. listen() raises it, work() lowers it

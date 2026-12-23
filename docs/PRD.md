@@ -1397,10 +1397,10 @@ Ingest locks **the same row** when saving a ball. So a prediction is either save
 When an over ends, or an innings ends mid-over:
 
 ```python
-BUCKETS = ["0-5", "6-10", "11+"]
+BUCKETS = {"0-5": 0, "6-10": 1, "11+": 2}
 def bucket(runs): return "0-5" if runs <= 5 else "6-10" if runs <= 10 else "11+"
 def points(guess, actual):
-    return [10, 3, 0][abs(BUCKETS.index(guess) - BUCKETS.index(actual))]
+    return [10, 3, 0][abs(BUCKETS[guess] - BUCKETS[actual])]
 ```
 
 1. Runs in the over come from the worker's state (`over_runs`).
@@ -1961,7 +1961,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 |---|---|---|---|---|
 | ☑ 3.1 | Firebase project (and one for dev); `moderation.py`, needed for names at signup | S | 6.1, 16.3 | Clean and abusive examples get the right verdict |
 | ☐ 3.2 | Signup, login, `deps.py`, `create_admin.py` | S | 14 | Fan and admin tokens work |
-| ☐ 3.3 | Predictions: place, scoring in worker, leaderboard; `finish.py` (end of innings and match) | S | 12.3, 15 | Points appear after each over; a finished T20 has its result and scorecard saved |
+| ☑ 3.3 | Predictions: place, scoring in worker, leaderboard; `finish.py` (end of innings and match) | S | 12.3, 15 | Points appear after each over; a finished T20 has its result and scorecard saved |
 | ☐ 3.4 | Chat: rate limit, send, history | S | 16 | 6th message gets 429; abuse gets 422 |
 | ☐ 3.5 | `/simulate` with the control port | S | 9.3, 9.5 | Admin forces a wicket; a fan gets 403 |
 | ☐ 3.6 | Read endpoints: match, scorecard, graphs, history, season | B | 13.3 | Contract tests pass |

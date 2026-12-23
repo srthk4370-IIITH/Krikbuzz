@@ -12,12 +12,16 @@ and nobody can hear it later. That is why every ball is saved in Postgres first.
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from redis import asyncio as redis
+from redis.exceptions import RedisError
 
 from app.config import settings
+
+log = logging.getLogger(__name__)
 
 MATCH_CHANNEL = "match:demo"  # everything for fans, in order
 
@@ -80,3 +84,16 @@ class RedisBus:
 
 
 bus = RedisBus(settings.redis_url) if settings.redis_url else MemoryBus()
+
+
+async def tell_fans(message: dict) -> None:
+    """Publish something that is nice to have, such as the leaderboard. Never raises.
+
+    In the worker a TimeoutError would look like "the database is away", and it would do the
+    same ball again and again until Redis is back.
+    """
+    try:
+        async with asyncio.timeout(1):
+            await bus.publish(MATCH_CHANNEL, message)
+    except (RedisError, OSError, TimeoutError) as error:
+        log.warning("Not published", extra={"kind": message["type"], "why": repr(error)})

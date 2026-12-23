@@ -21,6 +21,7 @@ from app.errors import add_error_handlers, crash_response
 from app.ingest.routes import router as ingest_router
 from app.logging import request_id, setup_logging
 from app.matches.routes import router as matches_router
+from app.predictions.routes import router as predictions_router
 from app.realtime.listener import run_listener, watch_status
 from app.realtime.routes import router as realtime_router
 
@@ -47,6 +48,7 @@ add_error_handlers(app)
 app.include_router(auth_router)
 app.include_router(ingest_router)
 app.include_router(matches_router)
+app.include_router(predictions_router)
 app.include_router(realtime_router)
 
 

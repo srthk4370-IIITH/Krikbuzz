@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
+from tortoise.exceptions import DBConnectionError
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +50,14 @@ def add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def on_app_error(request: Request, error: AppError) -> JSONResponse:
         return error_response(error.status, error.code, error.message, error.headers)
+
+    # Postgres is away. Without this, every address that needs it would answer 500
+    @app.exception_handler(DBConnectionError)
+    @app.exception_handler(OSError)
+    @app.exception_handler(TimeoutError)
+    async def on_outage(request: Request, error: Exception) -> JSONResponse:
+        log.error("Database not reachable", extra={"why": repr(error)})
+        return error_response(503, "MATCH_PAUSED", "Something is down. Please try again soon.")
 
     @app.exception_handler(RequestValidationError)
     async def on_bad_input(request: Request, error: RequestValidationError) -> JSONResponse:

@@ -13,9 +13,9 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files, moderation (3.1). The frontend is still the empty template |
-| **Just finished** | Step 3.2 code: `auth/`, `scripts/create_admin.py`, tests. Not ticked yet: a real signup and login need `FIREBASE_WEB_API_KEY`. The 40 real moderation messages need `OPENAI_API_KEY`. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
-| **Next** | Saarthak fills in `FIREBASE_WEB_API_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, runs `uv run python -m scripts.create_admin`, then we try a real login and tick 3.2. Then step 3.3: predictions, scoring in the worker, leaderboard, `finish.py` (PRD 12.3, 15) |
-| **After that** | Saarthak's order (PRD 25): rest of the backend (3.4 to 3.6) → AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
+| **Just finished** | Step 3.3: predictions, scoring in the worker, leaderboard, `finish.py`. 3.2 is coded but not ticked: a real signup and login need `FIREBASE_WEB_API_KEY`. The 40 real moderation messages need `OPENAI_API_KEY`. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
+| **Next** | Step 3.4, chat (PRD 16): rate limit, send, history. Decide first who writes what, and how the contract tests get a Redis (they use the in-memory bus now). Open from 3.2: Saarthak fills in `FIREBASE_WEB_API_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and runs `uv run python -m scripts.create_admin`, then we try a real login and tick 3.2 |
+| **After that** | Saarthak's order (PRD 25): rest of the backend (3.5, 3.6) → AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -122,6 +122,10 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Auth | Pure Firebase; admin by custom claim, set once by script | No password storage. Roles never change |
 | Signup limit | Not tested (Firebase: 100 new accounts per hour per IP) | Saarthak, 24 Dec: testers won't create that many |
 | Admin login | Public, in the README. `create_admin.py` makes it with the fixed id `admin` and can be run again to repair the account | The contest asks for test logins. Whoever has the login can change its password or delete it through Google |
+| Prediction buckets | Exactly `0-5`, `6-10`, `11+` | Saarthak asked for more, up to 30+. The contest lists these three under "Required contract (our tests use it)" |
+| Who writes 3.3 | Claude writes the files and leaves only the core lines open | Saarthak, 24 Dec, to go faster |
+| Database away | `errors.py` turns a lost connection into 503 `MATCH_PAUSED` for every address | The guard reads `users` before the route starts, so a try in each route would not be enough |
+| Extra messages to fans | `tell_fans` in `bus.py`: never raises. For the leaderboard, later commentary | In the worker, a Redis timeout looks like "database away", and it would repeat the ball until Redis is back |
 | Processes | One image, `ROLE=api, simulator, worker, all` | Each fails alone. No leader election |
 | Ball route | Simulator talks only to a backend, through Caddy | Simulator knows nothing about Redis, Postgres or fans |
 | Save order | Postgres first, then Redis | Pub/Sub forgets; a saved ball can always be recovered |
@@ -213,6 +217,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 23 Dec | Wrapped up 3.1 | 130 unit tests pass, 1 skipped (the 40 real messages, needs the OpenAI key). `ruff format` without `--line-length 100` rewraps everything: don't run it on the whole project |
 | 24 Dec | Tested the 3.2 design filled in on a throwaway copy | 40 contract tests pass, with a stand-in for Firebase (`tests/contract/fake_app.py`). Real Firebase refuses forged tokens. A real signup and login are untested until the web API key is there |
 | 24 Dec | Wrapped up 3.2 | 151 unit and 40 contract tests pass on the real files |
+| 24 Dec | Tested the 3.3 design filled in on a throwaway copy | 172 unit and 50 contract tests pass, with a full match and the real worker. 240 guesses against the first ball of the over: each one saved in time or refused. Postgres cut: 503. Redis dead: the worker goes on |
+| 24 Dec | Wrapped up 3.3 | 172 unit and 50 contract tests pass on the real files |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.

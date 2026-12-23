@@ -94,6 +94,35 @@ def address(tmp_path_factory):
             sql(drop, "postgres")
 
 
+@pytest.fixture(scope="session")
+def worker(address):
+    """The real worker, on the test database. Call it to wait until it has done every ball."""
+    process = subprocess.Popen(
+        [sys.executable, "-m", "app.run"],
+        cwd=BACKEND,
+        env=os.environ | {"ROLE": "worker"},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    def catch_up() -> None:
+        for _ in range(150):
+            assert process.poll() is None, "The worker stopped"
+            if sql(
+                "SELECT 1 FROM worker_state w, matches m "
+                "WHERE m.id = 'demo' AND w.last_seq = m.last_seq"
+            ):
+                return
+            time.sleep(0.1)
+        pytest.fail("The worker didn't catch up in 15 seconds")
+
+    try:
+        yield catch_up
+    finally:
+        process.kill()
+        process.wait()
+
+
 def wait_until_up(app: subprocess.Popen, port: int, log_path: Path) -> None:
     for _ in range(150):
         if app.poll() is not None:
@@ -148,6 +177,16 @@ class Game:
 
     def send(self, body: dict) -> httpx.Response:
         return self.api.post("/internal/balls", json=body, headers=KEY)
+
+    def next_loop(self) -> None:
+        """Start the next T20, as the simulator does when one has ended."""
+        from app.simulator.loop import build_state
+
+        number = self.state.loop_no + 1
+        body = {"matchId": "demo", "loopNo": number}
+        loop = self.api.post("/internal/loops", json=body, headers=KEY)
+        data = self.api.get("/internal/state", headers=KEY).json()
+        self.state = build_state(data | {"loop": loop.json()})
 
     def bowl(self, event: str | None = None) -> dict:
         body = self.next_body(event)
