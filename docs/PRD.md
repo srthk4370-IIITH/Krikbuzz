@@ -1960,7 +1960,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
 | ☑ 3.1 | Firebase project (and one for dev); `moderation.py`, needed for names at signup | S | 6.1, 16.3 | Clean and abusive examples get the right verdict |
-| ☐ 3.2 | Signup, login, `deps.py`, `create_admin.py` | S | 14 | Fan and admin tokens work |
+| ☑ 3.2 | Signup, login, `deps.py`, `create_admin.py` | S | 14 | Fan and admin tokens work |
 | ☑ 3.3 | Predictions: place, scoring in worker, leaderboard; `finish.py` (end of innings and match) | S | 12.3, 15 | Points appear after each over; a finished T20 has its result and scorecard saved |
 | ☐ 3.4 | Chat: rate limit, send, history | S | 16 | 6th message gets 429; abuse gets 422 |
 | ☐ 3.5 | `/simulate` with the control port | S | 9.3, 9.5 | Admin forces a wicket; a fan gets 403 |
@@ -1972,7 +1972,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
 | ☐ 4.1 | Tailwind, Vite proxy, routes, colours and fonts | C | 6.3, 19.1, 19.2 | Empty pages open on a phone |
-| ☐ 4.2 | `types.ts`, `socket.ts`, `api.ts`, store | S | 11.6, 19.4 | Balls arrive in the store; reconnect works |
+| ☑ 4.2 | `types.ts`, `socket.ts`, `api.ts`, store | S | 11.6, 19.4 | Balls arrive in the store; reconnect works |
 | ☐ 4.3 | Scoreboard with flips, live feed, scorecard | B | 19.3, 19.5 | Live match on screen |
 | ☐ 4.4 | Login, signup, Predict tab, leaderboard | B | 14.4, 19.7 | A fan can predict and see points |
 | ☐ 4.5 | Chat tab; Home page | B | 16.4, 19.2 | Two phones can chat |

@@ -1,0 +1,70 @@
+import { describe, expect, test } from 'vitest'
+import type { Ball, Snapshot } from '../lib/types'
+import { afterMessage, EMPTY, type MatchState, openOverAfter } from './match'
+
+const someone = { id: 1, name: 'A. Rawat' }
+const score = (runs: number) => ({
+  battingTeam: 'CTC', runs, wickets: 0, overs: '0.1', runRate: 6, target: null, requiredRate: null,
+})
+
+function ball(seq: number, more: Partial<Ball> = {}): Ball {
+  return {
+    type: 'ball', seq, loopNo: 1, innings: 1, over: 3, ball: 1,
+    batter: someone, nonStriker: someone, bowler: someone,
+    runsBat: 1, extras: 0, extraType: null, wicket: null, score: score(seq),
+    commentary: { text: '', source: 'template', voice: 'calm' }, events: [], at: '',
+    ...more,
+  }
+}
+
+function snapshot(latestSeq: number): Snapshot {
+  return {
+    type: 'snapshot', loopNo: 1, latestSeq, status: 'live', missed: 0, truncated: false,
+    score: score(latestSeq), batters: [], bowler: null, nextPrediction: { innings: 1, over: 4 },
+  }
+}
+
+const play = (state: MatchState, ...messages: (Ball | Snapshot)[]) =>
+  messages.reduce(afterMessage, state)
+const seqs = (state: MatchState) => state.balls.map((each) => each.seq)
+
+describe('balls', () => {
+  test('the first visit, then live balls', () => {
+    const state = play(EMPTY, snapshot(10), ball(11), ball(12))
+    expect(state.lastSeq).toBe(12)
+    expect(state.score?.runs).toBe(12)
+    expect(seqs(state)).toEqual([12, 11])
+  })
+
+  test('a repeated ball changes nothing', () => {
+    const before = play(EMPTY, snapshot(10), ball(11))
+    expect(play(before, ball(11))).toBe(before)
+  })
+
+  test('after a break the missed balls fill the feed, and the score never goes back', () => {
+    const before = play(EMPTY, snapshot(10), ball(11))
+    let state = play(before, snapshot(14))
+    expect(state.lastSeq).toBe(11) // 12, 13 and 14 are still on their way
+    state = play(state, ball(12))
+    expect(state.score?.runs).toBe(14)
+    state = play(state, ball(13), ball(14), ball(15))
+    expect(state.score?.runs).toBe(15)
+    expect(seqs(state)).toEqual([15, 14, 13, 12, 11])
+  })
+
+  test('a server with a new database starts us again', () => {
+    const state = play(EMPTY, snapshot(500), ball(501), snapshot(3))
+    expect(state.lastSeq).toBe(3)
+    expect(state.balls).toEqual([])
+  })
+})
+
+test.each([
+  ['in an over', ball(1), { innings: 1, over: 4 }],
+  ['last over of innings 1', ball(1, { over: 20 }), { innings: 2, over: 1 }],
+  ['all out in innings 1', ball(1, { events: ['innings_end'] }), { innings: 2, over: 1 }],
+  ['last over of innings 2', ball(1, { innings: 2, over: 20 }), null],
+  ['the match is won', ball(1, { innings: 2, events: ['innings_end', 'match_end'] }), null],
+])('open over: %s', (_, last, open) => {
+  expect(openOverAfter(last)).toEqual(open)
+})
