@@ -12,6 +12,7 @@ function ball(seq: number, more: Partial<Ball> = {}): Ball {
     type: 'ball', seq, loopNo: 1, innings: 1, over: 3, ball: 1,
     batter: someone, nonStriker: someone, bowler: someone,
     runsBat: 1, extras: 0, extraType: null, wicket: null, score: score(seq),
+    shot: null, zone: null,
     commentary: { text: '', source: 'template', voice: 'calm' }, events: [], at: '',
     ...more,
   }
@@ -73,4 +74,21 @@ test.each([
   ['the match is won', ball(1, { innings: 2, events: ['innings_end', 'match_end'] }), null],
 ])('open over: %s', (_, last, open) => {
   expect(openOverAfter(last)).toEqual(open)
+})
+
+test("the AI's line replaces the ready-made one, only for its own ball", () => {
+  const state = [ball(1), ball(2)].reduce(afterMessage, { ...EMPTY, lastSeq: 0 })
+  const line = { text: 'Gone!', source: 'ai', voice: 'loud' } as const
+  const after = afterMessage(state, { type: 'commentary', seq: 1, ...line })
+  expect(after.balls.map((one) => one.commentary.source)).toEqual(['template', 'ai'])
+  expect(after.balls[1].commentary).toEqual(line)
+})
+
+test('catch me up: offered after a break with enough balls, not on the first visit', () => {
+  const back = { ...snapshot(20), missed: 8 }
+  expect(afterMessage(EMPTY, back).missed).toBeNull()
+  const state = { ...EMPTY, lastSeq: 12 }
+  expect(afterMessage(state, back).missed).toEqual({ after: 12, upTo: 20 })
+  expect(afterMessage(state, { ...back, missed: 2 }).missed).toBeNull()
+  expect(afterMessage(state, { ...back, truncated: true }).missed).toBeNull()
 })

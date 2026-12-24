@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import { Empty, Problem, Waiting } from '../components'
 import { api } from '../lib/api'
 import { useSession } from '../lib/session'
 import { type Bucket, BUCKETS, type OpenOver, type Prediction } from '../lib/types'
@@ -10,103 +11,103 @@ export default function PredictPanel() {
   const openOver = useMatch((match) => match.openOver)
 
   return (
-    <section className="rounded bg-white p-4">
-      <h2 className="mb-2 font-bold">Predict the next over</h2>
-      <p className="mb-3 text-sm">
-        How many runs, extras included? The right group gives 10 points, the one next to it 3.
-      </p>
+    <>
       {!openOver ? (
-        <p>No over is open right now.</p>
-      ) : !user ? (
-        <p>
-          Over {openOver.over} is open.{' '}
-          <Link to="/login" className="underline">
-            Log in
-          </Link>{' '}
-          to guess.
-        </p>
+        <Empty>No over is open right now. The next match starts soon.</Empty>
       ) : (
         // key: a new over gets new buttons, without the error of the last one
-        <Guess key={`${openOver.innings}-${openOver.over}`} openOver={openOver} />
+        <Guess
+          key={`${openOver.innings}-${openOver.over}`}
+          openOver={openOver}
+          loggedIn={user !== null}
+        />
       )}
-      {user && <MyGuesses />}
-    </section>
+      <p className="mt-3 text-sm text-faint">
+        Right: 10 points. One group off: 3. Extras count as runs.
+      </p>
+    </>
   )
 }
 
-function useMyGuesses() {
+function useMyGuesses(loggedIn = true) {
   const loopNo = useMatch((match) => match.loopNo)
   return useQuery({
     queryKey: ['predictions', loopNo],
     queryFn: () => api<{ predictions: Prediction[] }>('/api/matches/demo/predictions/me'),
     refetchInterval: 15_000, // if an innings ends early, nobody tells us that a guess is void
+    enabled: loggedIn,
   })
 }
 
-function Guess({ openOver }: { openOver: OpenOver }) {
+function Guess({ openOver, loggedIn }: { openOver: OpenOver; loggedIn: boolean }) {
   const { innings, over } = openOver
   const queryClient = useQueryClient()
-  const { data } = useMyGuesses()
+  const { data } = useMyGuesses(loggedIn)
   const guess = useMutation({
     mutationFn: (bucket: Bucket) =>
       api('/api/matches/demo/predictions', { innings, over, bucket }),
     // Also after an error: "you already have a guess" means that our list is old
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['predictions'] }),
   })
-  const mine = data?.predictions.find((row) => row.innings === innings && row.over === over)
+  const saved = data?.predictions.find((row) => row.innings === innings && row.over === over)
+  // At once, not after the answer. If the server says no, it goes back
+  const mine = saved?.bucket ?? (guess.isError ? undefined : guess.variables)
 
-  if (mine) {
-    return (
-      <p>
-        Over {over}: you said <strong>{mine.bucket}</strong>. Good luck!
-      </p>
-    )
-  }
   return (
-    <>
-      <p className="mb-2">
-        Innings {innings}, over {over}
+    <div className="animate-arrive">
+      <p className="text-lg font-semibold">
+        How many runs in over {over}?
+        <span className="block text-sm font-normal text-soft">
+          {mine ? 'Locked in. Good luck!' : `Innings ${innings}. Open until its first ball.`}
+        </span>
       </p>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="mt-4 grid grid-cols-3 gap-2">
         {BUCKETS.map((bucket) => (
           <button
             key={bucket}
-            disabled={guess.isPending || guess.isSuccess}
+            aria-pressed={mine === bucket}
+            disabled={!loggedIn || mine !== undefined}
             onClick={() => guess.mutate(bucket)}
-            className="min-h-12 cursor-pointer rounded bg-green-900 font-bold text-white disabled:opacity-60"
+            className="press numerals min-h-18 rounded-xl border border-line bg-fill text-2xl hover:border-white/20 hover:bg-fill-strong disabled:text-faint disabled:hover:border-line disabled:hover:bg-fill aria-pressed:border-transparent! aria-pressed:bg-ink! aria-pressed:text-night!"
           >
             {bucket}
           </button>
         ))}
       </div>
-      {guess.error && (
-        <p role="alert" className="mt-2 text-red-700">
-          {guess.error.message}
+      {!loggedIn && (
+        <p className="mt-3 text-soft">
+          <Link to="/login" className="font-semibold text-ink underline underline-offset-4">
+            Log in
+          </Link>{' '}
+          to make your guess.
         </p>
       )}
-    </>
+      <Problem error={guess.error} />
+    </div>
   )
 }
 
-function MyGuesses() {
-  const { data, error, isPending } = useMyGuesses()
+export function MyGuesses() {
+  const { data, error, refetch } = useMyGuesses()
   return (
     <>
-      <h3 className="mt-4 mb-1 font-bold">My guesses in this match</h3>
-      {isPending && <p>Loading…</p>}
-      {error && !data && <p className="text-red-700">{error.message}</p>}
-      {data?.predictions.length === 0 && <p>None yet.</p>}
-      <ul className="max-h-60 overflow-y-auto tabular-nums">
+      {!data ? (
+        <Waiting error={error} retry={refetch} lines={3} />
+      ) : (
+        data.predictions.length === 0 && <Empty>No guesses in this match yet.</Empty>
+      )}
+      <ul className="tabular-nums">
         {data?.predictions.map((row) => (
           <li
             key={`${row.innings}-${row.over}`}
-            className="flex justify-between gap-2 border-t border-stone-200 py-1"
+            className="flex items-baseline justify-between gap-2 border-t border-line py-2.5 text-sm first:border-0"
           >
-            <span>
-              Innings {row.innings}, over {row.over}
+            <span className="flex-1 text-soft">
+              Over {row.over}
+              <span className="text-faint">, innings {row.innings}</span>
             </span>
             <span>{row.bucket}</span>
-            <span className="w-24 text-right">{resultText(row)}</span>
+            <Result {...row} />
           </li>
         ))}
       </ul>
@@ -114,8 +115,14 @@ function MyGuesses() {
   )
 }
 
-function resultText({ status, points }: Prediction): string {
-  if (status === 'pending') return 'waiting'
-  if (status === 'void') return 'not bowled'
-  return `${points} points`
+function Result({ status, points }: Prediction) {
+  const look = 'w-20 text-right'
+  if (status === 'pending') return <span className={`${look} text-faint`}>waiting</span>
+  if (status === 'void') return <span className={`${look} text-faint`}>not bowled</span>
+  if (!points) return <span className={`${look} text-faint`}>missed</span>
+  return (
+    <span className={`${look} font-semibold ${points === 10 ? 'text-four' : 'text-six'}`}>
+      +{points}
+    </span>
+  )
 }

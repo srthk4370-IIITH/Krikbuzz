@@ -15,6 +15,10 @@ export type Score = {
   requiredRate: number | null
 }
 
+// A ready-made line comes with every ball. If the AI writes a better one, it follows a second or
+// two later, as its own message
+export type Commentary = { text: string; source: 'template' | 'ai'; voice: 'calm' | 'loud' }
+
 export type Ball = {
   type: 'ball'
   seq: number // 1, 2, 3... never stops, also not when a new T20 begins
@@ -29,8 +33,10 @@ export type Ball = {
   extras: number
   extraType: 'wide' | 'noball' | null
   wicket: { type: string; playerOut: Person; fielder: Person | null } | null
+  shot: string | null // "drive"
+  zone: number | null // 1 to 8, see shots.ts
   score: Score // after this ball
-  commentary: { text: string; source: string; voice: string }
+  commentary: Commentary
   events: string[] // "four", "wicket", "over_end", "innings_end", "match_end"...
   at: string
 }
@@ -55,15 +61,20 @@ export type ChatReply =
   | { type: 'chat_sent'; ref: number; message: ChatMessage }
   | { type: 'chat_error'; ref: number | null; status: number; code: string; message: string }
 
-// Not listed here, and ignored for now: commentary, innings_summary, chat_deleted
+// Not listed here, and ignored for now: innings_summary, chat_deleted
 export type Message =
   | Snapshot
   | Ball
   | { type: 'status'; status: MatchStatus }
   | { type: 'heartbeat'; latestSeq: number }
+  | ({ type: 'commentary'; seq: number } & Commentary)
   | { type: 'leaderboard'; loopNo: number; over: number }
   | ({ type: 'chat' } & ChatMessage)
   | ChatReply
+
+export type MatchInfo = { teams: { short: string; name: string }[]; viewers: number }
+
+export type AskAnswer = { answer: string; sources: string[]; asOfSeq: number; refused: boolean }
 
 export type User = { id: string; email: string; name: string; role: 'fan' | 'admin' }
 

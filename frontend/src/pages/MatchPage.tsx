@@ -1,12 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react'
+import { Panel, Tabs, useMedia, Waiting } from '../components'
 import AdminPanel from '../features/AdminPanel'
+import AskBar from '../features/AskBar'
+import CatchUp from '../features/CatchUp'
 import ChatPanel from '../features/ChatPanel'
 import Feed from '../features/Feed'
+import Intro, { useIntro } from '../features/Intro'
 import LeaderboardPanel from '../features/LeaderboardPanel'
-import PredictPanel from '../features/PredictPanel'
-import Scoreboard from '../features/Scoreboard'
+import PredictPanel, { MyGuesses } from '../features/PredictPanel'
+import Scoreboard, { useMatchInfo } from '../features/Scoreboard'
 import ScorecardPanel from '../features/ScorecardPanel'
+import Stage from '../features/Stage'
 import { api } from '../lib/api'
 import { chatReply, connectionLost } from '../lib/chat'
 import { useSession } from '../lib/session'
@@ -17,70 +22,188 @@ import { useMatch } from '../store/match'
 // Loaded only when somebody opens the tab: the chart package is as big as the rest of the website
 const GraphsPanel = lazy(() => import('../features/GraphsPanel'))
 
-const MAIN = ['Live', 'Scorecard', 'Graphs'] as const
-const SIDE = ['Predict', 'Chat', 'Leaderboard'] as const
-type Main = (typeof MAIN)[number]
-type Side = (typeof SIDE)[number]
+const PANELS = {
+  Live: <Feed />,
+  Scorecard: <ScorecardPanel />,
+  Graphs: (
+    <Suspense fallback={<Waiting error={null} retry={() => {}} lines={6} />}>
+      <GraphsPanel />
+    </Suspense>
+  ),
+  Predict: <PredictPanel />,
+  Chat: <ChatPanel />,
+  Leaders: <LeaderboardPanel />,
+  Guesses: <MyGuesses />,
+  Admin: <AdminPanel />,
+} satisfies Record<string, ReactNode>
+type Name = keyof typeof PANELS
+
+const MATCH: Name[] = ['Live', 'Scorecard', 'Graphs']
+const FANS: Name[] = ['Chat', 'Leaders']
 
 export default function MatchPage() {
-  const isAdmin = useSession((session) => session.user?.role === 'admin')
-  // A phone shows one part. A wide screen (lg) shows a main part, and next to it all of SIDE
-  const [main, setMain] = useState<Main>('Live')
-  const [side, setSide] = useState<Side | null>(null) // null: the phone shows the main part
   useLiveMatch()
-
-  const tab = (name: string, isOpen: boolean, open: () => void, more = '') => (
-    <button
-      key={name}
-      aria-pressed={isOpen}
-      onClick={open}
-      className={`min-h-11 flex-auto cursor-pointer rounded border border-stone-300 bg-white px-3 aria-pressed:border-green-900 aria-pressed:bg-green-900 aria-pressed:text-white ${more}`}
-    >
-      {name}
-    </button>
-  )
-  const openMain = (name: Main) => {
-    setMain(name)
-    setSide(null)
-  }
-
+  // One big screen: the ground in the middle, a panel on each side. A phone has it all in a column
+  const wide = useMedia('(min-width: 1024px)')
   return (
     <>
       <h1 className="sr-only">Krikbuzz Gully League, live</h1>
-      <Scoreboard />
-      {isAdmin && <AdminPanel />}
-
-      <div className="my-4 flex flex-wrap gap-2 lg:hidden">
-        {MAIN.map((name) => tab(name, !side && main === name, () => openMain(name)))}
-        {SIDE.map((name) => tab(name, side === name, () => setSide(name)))}
-      </div>
-
-      <div className="grid items-start gap-4 lg:mt-4 lg:grid-cols-[2fr_1fr]">
-        <div className={`min-w-0 ${side ? 'hidden lg:block' : ''}`}>
-          <div className="mb-4 hidden gap-2 lg:flex">
-            {MAIN.map((name) => tab(name, main === name, () => openMain(name)))}
-          </div>
-          {main === 'Live' && <Feed />}
-          {main === 'Scorecard' && <ScorecardPanel />}
-          {main === 'Graphs' && (
-            <Suspense fallback={<p>Loading…</p>}>
-              <GraphsPanel />
-            </Suspense>
-          )}
-        </div>
-        <div className="grid min-w-0 gap-4">
-          <div className={side === 'Predict' ? '' : 'hidden lg:block'}>
-            <PredictPanel />
-          </div>
-          <div className={side === 'Chat' ? '' : 'hidden lg:block'}>
-            <ChatPanel />
-          </div>
-          <div className={side === 'Leaderboard' ? '' : 'hidden lg:block'}>
-            <LeaderboardPanel />
-          </div>
-        </div>
-      </div>
+      {wide ? <Wide /> : <Narrow />}
     </>
+  )
+}
+
+function useFanTabs(): Name[] {
+  const user = useSession((session) => session.user)
+  const more: Name[] = user?.role === 'admin' ? ['Guesses', 'Admin'] : ['Guesses']
+  return user ? [...FANS, ...more] : FANS
+}
+
+function Wide() {
+  const intro = useIntro(true)
+  const [replay, setReplay] = useState<Ball | null>(null)
+  const roomy = useMedia('(min-width: 1360px)')
+  const [left, right] = roomy ? [392, 360] : [324, 304]
+  // The ground stays clear of what floats over it
+  const inset = useMemo(
+    () => ({ top: 292, right: right + 24, bottom: 124, left: left + 24 }),
+    [left, right],
+  )
+  return (
+    <div className="absolute inset-0 overflow-hidden">
+      <Stage inset={inset} entering={intro} replay={replay} />
+      <Intro on={intro} />
+
+      <Appear on={!intro} className="absolute top-20 bottom-12 left-4" style={{ width: left }}>
+        <SidePanel names={MATCH} label="The match" />
+      </Appear>
+      <Appear on={!intro} delay={0.08} className="absolute top-20 right-4 bottom-12 flex flex-col gap-3" style={{ width: right }}>
+        <Panel className="px-5 py-4" aria-label="Predict">
+          {PANELS.Predict}
+        </Panel>
+        <SidePanel names={useFanTabs()} label="Fans" />
+      </Appear>
+      {/* The ground lies behind, so it can be turned: only the parts themselves take the mouse */}
+      <Appear
+        on={!intro}
+        delay={0.16}
+        className="pointer-events-none absolute top-[4.75rem]"
+        style={{ left: inset.left, right: inset.right }}
+      >
+        <Scoreboard />
+      </Appear>
+      <Appear
+        on={!intro}
+        delay={0.24}
+        className="pointer-events-none absolute bottom-12 px-4 *:pointer-events-auto"
+        style={{ left: inset.left, right: inset.right }}
+      >
+        <CatchUp onShow={setReplay} />
+        <AskBar />
+      </Appear>
+      <Appear on={!intro} delay={0.3} className="absolute inset-x-0 bottom-0">
+        <StatusLine />
+      </Appear>
+    </div>
+  )
+}
+
+function SidePanel({ names, label }: { names: Name[]; label: string }) {
+  const [open, setOpen] = useState(names[0])
+  const name = names.includes(open) ? open : names[0] // the admin tab goes with the log out
+  return (
+    <Panel className="flex h-full min-h-0 flex-1 flex-col gap-1 p-3">
+      <Tabs label={label} names={names} open={name} onOpen={setOpen} />
+      <div
+        key={name}
+        role="tabpanel"
+        aria-label={name}
+        tabIndex={-1}
+        className={`min-h-0 flex-1 animate-arrive px-1.5 pt-3 pb-2 ${name === 'Chat' ? '' : 'overflow-y-auto fade-end pb-6'}`}
+      >
+        {PANELS[name]}
+      </div>
+    </Panel>
+  )
+}
+
+// The floodlights stand behind the scoreboard, so the canvas begins further up than the ground
+const PHONE_INSET = { top: 166, right: 0, bottom: 10, left: 0 }
+
+function Narrow() {
+  const [replay, setReplay] = useState<Ball | null>(null)
+  const names: Name[] = [...MATCH, 'Predict', ...useFanTabs()]
+  const [open, setOpen] = useState<Name>('Live')
+  const name = names.includes(open) ? open : 'Live'
+  const [entering, setEntering] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setEntering(false), 2600)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <div className="mx-auto max-w-2xl px-3 pt-4 pb-28">
+      <div className="pointer-events-none relative z-1">
+        <Scoreboard />
+      </div>
+      <div className="relative -mx-3 -mt-40 h-100 sm:h-120">
+        <Stage inset={PHONE_INSET} entering={entering} replay={replay} />
+      </div>
+      <Panel className="relative p-3">
+        <Tabs label="The match" names={names} open={name} onOpen={setOpen} />
+        <div key={name} role="tabpanel" aria-label={name} className="animate-arrive px-1 pt-4 pb-1">
+          {PANELS[name]}
+        </div>
+      </Panel>
+      <div className="fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-night via-night/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <CatchUp onShow={setReplay} />
+        <AskBar />
+      </div>
+    </div>
+  )
+}
+
+/** Comes up softly when the intro is over, each part a little later than the one before. */
+function Appear({
+  on,
+  delay = 0,
+  className,
+  style,
+  children,
+}: {
+  on: boolean
+  delay?: number
+  className: string
+  style?: React.CSSProperties
+  children: ReactNode
+}) {
+  return (
+    <div
+      inert={!on}
+      className={`transition-[opacity,translate] duration-700 ease-out-soft ${on ? '' : 'translate-y-3 opacity-0'} ${className}`}
+      style={{ ...style, transitionDelay: on ? `${delay}s` : '0s' }}
+    >
+      {children}
+    </div>
+  )
+}
+
+function StatusLine() {
+  const { connected, status, loopNo, lastSeq } = useMatch()
+  const viewers = useMatchInfo()?.viewers
+  const live = connected && status === 'live'
+  return (
+    <footer className="flex h-9 items-center gap-5 px-5 text-xs text-faint tabular-nums">
+      <span className="flex items-center gap-2">
+        <span className={`size-1.5 rounded-full ${live ? 'bg-four' : 'bg-six'}`} />
+        {!connected ? 'Reconnecting' : live ? 'Live' : 'Paused'}
+      </span>
+      {loopNo && <span>Match {loopNo}</span>}
+      {lastSeq !== null && <span>Ball {lastSeq.toLocaleString('en-IN')}</span>}
+      {viewers !== undefined && <span>{viewers} watching</span>}
+      <span className="ml-auto">
+        Drag the ground to turn it. Press <kbd className="font-sans text-soft">/</kbd> to ask.
+      </span>
+    </footer>
   )
 }
 
@@ -116,11 +239,12 @@ function useLiveMatch() {
         // Every new connection starts with a snapshot. Get what we missed in the meantime
         if (message.type === 'snapshot') {
           newest = message.latestSeq
-          askAgain('chat', 'scorecard', 'graphs')
+          askAgain('chat', 'scorecard', 'graphs', 'match')
         }
-        // The first visit: a snapshot has the score, but no balls. Get the last 60 for the feed
+        // The first visit: a snapshot has the score, but no balls. 140 are a whole innings, so the
+        // ground gets all its shots, and we can count what the batters have (lib/stats.ts)
         if (message.type === 'snapshot' && useMatch.getState().balls.length === 0) {
-          const since = Math.max(message.latestSeq - 60, 0)
+          const since = Math.max(message.latestSeq - 140, 0)
           api<{ balls: Ball[] }>(`/api/matches/demo/balls?since=${since}`)
             .then(({ balls }) => useMatch.getState().addOlder(balls))
             .catch(() => {}) // the feed then starts with the next ball

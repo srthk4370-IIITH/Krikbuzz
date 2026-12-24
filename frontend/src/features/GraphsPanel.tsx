@@ -11,11 +11,26 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Waiting } from '../components'
+import { Empty, Waiting } from '../components'
 import { api } from '../lib/api'
 import type { Graphs } from '../lib/types'
 
-const COLOURS = ['#14532d', '#b45309'] // innings 1 and 2
+// Innings 1 and 2: see index.css
+const COLOURS = ['var(--color-ink)', 'var(--color-second)']
+const AXIS = {
+  tick: { fill: 'var(--color-faint)', fontSize: 12 },
+  stroke: 'var(--color-line)',
+  tickLine: false,
+}
+const TOOLTIP = {
+  contentStyle: {
+    background: '#101412',
+    border: '1px solid rgb(255 255 255 / .12)',
+    borderRadius: 12,
+    fontSize: 13,
+  },
+  labelStyle: { color: 'var(--color-soft)' },
+}
 
 export default function GraphsPanel() {
   const { data, error, refetch } = useQuery({
@@ -24,13 +39,11 @@ export default function GraphsPanel() {
   })
   if (!data) {
     return (
-      <section className="rounded bg-white p-4">
-        <Waiting error={error} retry={refetch} />
-      </section>
+      <Waiting error={error} retry={refetch} lines={6} />
     )
   }
   if (data.innings.length === 0) {
-    return <p className="rounded bg-white p-4">The graphs start with the first ball.</p>
+    return <Empty>The graphs start with the first ball.</Empty>
   }
 
   // The charts want one row per over, with a column per team: { over: 3, CTC: 21, GNG: 18 }
@@ -45,19 +58,19 @@ export default function GraphsPanel() {
     })
 
   return (
-    <div className="grid gap-4">
-      <section className="rounded bg-white p-4">
-        <h2 className="mb-2 font-bold">Runs in each over</h2>
-        <div className="h-64" aria-hidden>
+    <div className="grid gap-7">
+      <section>
+        <h2 className="mb-3 font-semibold">Runs in each over</h2>
+        <div className="h-52" aria-hidden>
           <ResponsiveContainer>
-            <BarChart data={rows('manhattan')} margin={{ left: -20 }}>
-              <CartesianGrid vertical={false} stroke="#e7e5e4" />
-              <XAxis dataKey="over" />
-              <YAxis allowDecimals={false} />
-              <Tooltip labelFormatter={(over) => `Over ${over}`} />
-              <Legend />
+            <BarChart data={rows('manhattan')} margin={{ left: -28, right: 4, top: 4 }}>
+              <CartesianGrid vertical={false} stroke="var(--color-line)" />
+              <XAxis dataKey="over" {...AXIS} />
+              <YAxis allowDecimals={false} {...AXIS} axisLine={false} />
+              <Tooltip {...TOOLTIP} cursor={{ fill: 'var(--color-fill)', stroke: 'var(--color-line)' }} labelFormatter={(over) => `Over ${over}`} />
+              <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 13 }} />
               {data.innings.map(({ team, innings }) => (
-                <Bar key={team} dataKey={team} fill={COLOURS[innings - 1]} isAnimationActive={false} />
+                <Bar key={team} dataKey={team} fill={COLOURS[innings - 1]} radius={[2, 2, 0, 0]} isAnimationActive={false} />
               ))}
             </BarChart>
           </ResponsiveContainer>
@@ -66,23 +79,23 @@ export default function GraphsPanel() {
         {data.innings.map(({ team, manhattan }) => {
           const best = manhattan.reduce((a, b) => (b.runs > a.runs ? b : a))
           return (
-            <p key={team} className="mt-2 text-sm">
+            <p key={team} className="mt-2 text-sm text-soft">
               {team}'s best over: number {best.over}, with {best.runs} runs.
             </p>
           )
         })}
       </section>
 
-      <section className="rounded bg-white p-4">
-        <h2 className="mb-2 font-bold">Total after each over</h2>
-        <div className="h-64" aria-hidden>
+      <section>
+        <h2 className="mb-3 font-semibold">Total after each over</h2>
+        <div className="h-52" aria-hidden>
           <ResponsiveContainer>
-            <LineChart data={rows('worm')} margin={{ left: -20 }}>
-              <CartesianGrid vertical={false} stroke="#e7e5e4" />
-              <XAxis dataKey="over" />
-              <YAxis allowDecimals={false} />
-              <Tooltip labelFormatter={(over) => `After over ${over}`} />
-              <Legend />
+            <LineChart data={rows('worm')} margin={{ left: -28, right: 4, top: 4 }}>
+              <CartesianGrid vertical={false} stroke="var(--color-line)" />
+              <XAxis dataKey="over" {...AXIS} />
+              <YAxis allowDecimals={false} {...AXIS} axisLine={false} />
+              <Tooltip {...TOOLTIP} cursor={{ fill: 'var(--color-fill)', stroke: 'var(--color-line)' }} labelFormatter={(over) => `After over ${over}`} />
+              <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 13 }} />
               {data.innings.map(({ team, innings }) => (
                 <Line
                   key={team}
@@ -97,7 +110,7 @@ export default function GraphsPanel() {
           </ResponsiveContainer>
         </div>
         {data.innings.map(({ team, worm }) => (
-          <p key={team} className="mt-2 text-sm">
+          <p key={team} className="mt-2 text-sm text-soft">
             {team}: {worm.at(-1)?.total} after {worm.length} {worm.length === 1 ? 'over' : 'overs'}.
           </p>
         ))}

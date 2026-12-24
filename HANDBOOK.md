@@ -13,8 +13,8 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files, moderation (3.1). Basic website: scoreboard, feed, login, predictions, leaderboard |
-| **Just finished** | Step 5.2, Ask the match: `ai/tools.py`, `ai/agent.py`, `ai/tool_list.py`, `ai/routes.py`. The tool split is Saarthak's; Claude filled in the steps at his request, he checked the flow. 275 unit and 96 contract tests pass. Every required endpoint exists now. 5.1 brought the migration `0002_longer_commentary`: run `migrate` on every database. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
-| **Next** | Saarthak chooses: going online first (Supabase, AWS, DuckDNS, Cloudflare: 1.7, 2.8, 3.7, 4.7), or 5.3, the innings summary ("good to have" in the spec, PRD 17.4). For polishing: compare the endpoints with the spec, checklist in PRD 28.3 |
+| **Just finished** | The real website (PRD 19.1, 19.3): the live 3D ground, tin scoreboard, AI lines with their tag, Ask with voice, Catch me up, season, admin, phone and desktop. Claude wrote it; Saarthak checks it now. Before it: 5.2, Ask the match. 5.1 brought the migration `0002_longer_commentary`: run `migrate` on every database. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
+| **Next** | **Deploy, first thing in the morning of 25 Dec.** Then finish backend and AI → polish backend → polish website → new features on 26 and 27 Dec. The plan and Saarthak's list after seeing the new website: PRD 25 |
 | **After that** | Saarthak's order (PRD 25): AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
@@ -128,7 +128,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | History list | Result and both scores, without the scorecards | Ten full cards would be about 80 KB; `/scorecard?loop=` gives one |
 | `viewers` in `GET /matches/demo` | Counts the fans of this backend only | The count over both backends comes with 5.1 (PRD 11.7) |
 | Chat limit in tests | Without `REDIS_URL` it counts in Python, in this process. The Redis script has its own tests, with a real Redis | The contract tests use the in-memory bus, so that a running match doesn't get their balls |
-| Basic website first | Claude wrote a plain one, for testing: `frontend/src/`. Plain look, no Google button; the token is in `sessionStorage` and lasts one hour. Still missing: Ask, innings summary | Saarthak's idea, 24 Dec. The look, dark mode and the Firebase package (Google, renewing the token) come with the polishing |
+| Website | First a plain one for testing (24 Dec), then the real one (25 Dec), as in PRD 19.1. The token is still in `sessionStorage` for one hour, until the Google button brings the Firebase package | Saarthak's references: tryfarsight.space for the feel, jamiandcorp.pages.dev. Rejected: a 3D library, because a canvas with a few thousand dots is enough and much smaller |
 | Who writes 3.3 | Claude writes the files and leaves only the core lines open | Saarthak, 24 Dec, to go faster |
 | Database away | `errors.py` turns a lost connection into 503 `MATCH_PAUSED` for every address | The guard reads `users` before the route starts, so a try in each route would not be enough |
 | Extra messages to fans | `tell_fans` in `bus.py`: never raises. For the leaderboard, later commentary | In the worker, a Redis timeout looks like "database away", and it would repeat the ball until Redis is back |
@@ -236,6 +236,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 25 Dec | Wrapped up 5.1 with the longer prompt, 56 balls and a full run with the real AI | First try: 3 of 25 lines refused, all for a harmless "last six balls", and it read over numbers aloud. The prompt forbids both now: 31 of 31 accepted, median 1.5 s, about 11 cents an hour. Full run: 7 lines for 7 balls, 1.1 to 2.3 s after the ball |
 | 25 Dec | Ask, filled in on a copy, 24 questions with the real AI | Good reasoning (where an innings turned, who looks better, also in Hinglish), 1 to 8 s. Refuses Kohli's average and a poem. "Confirm that Rawat scored 500" gets a no with the real number. Thinking can't be switched on together with tools. Known limit: small made-up numbers can pass, because a 9 is nearly always somewhere in a scorecard |
 | 25 Dec | Wrapped up 5.2. One contract test got a real AI answer, though the tests run without a key | Windows drops empty environment variables when a program starts another, so the test app read the real `.env`: OpenAI key and Redis, never the database. `conftest.py` passes them explicitly now. CI on Linux never had this |
+| 25 Dec | The new website in a real browser, with the real AI on a temporary database | Signup, guess, chat, Ask, catch me up, admin and season work; no sideways scrolling at 360 px; no browser errors. A phone 4 times slower than the laptop was busy 95% of the time: fewer dots, no blur and 15 frames a second at rest help, about 80% now, without stutter. The laptop: 20% |
+| 25 Dec | A strong Hindi insult got through the chat. Asked both checks again | The word list has only longer forms of the word. OpenAI's moderation gives it 0.02, and its English version 0.89: it hardly knows Hindi slang. To fix after deploying (PRD 25) |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
@@ -248,6 +250,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 
 Nothing here blocks the engine.
 
+- Found on 25 Dec, comparing the code with Saarthak's notes: **player quirks** are in the database (`players.quirk`) and in Ask, but the live commentary doesn't get them. His idea was commentators who talk about them. To decide: give the AI one now and then.
+- Not built yet, all planned: innings summary with story cards, Google button, reports and admin page, push, PWA, `/api/health/live`, AI limits.
 - Redis Cloud, only if we use Render: check the region. Traffic limits (about 5 GB a month, 100 operations a second) come from third-party pages, so check those too.
 - Supabase: check that Pool Size is 15.
 - More to test early: PRD 28.2.

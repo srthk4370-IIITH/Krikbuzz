@@ -1,16 +1,32 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../lib/api'
+import { ballsLeft, batting, bowling, inningsBalls } from '../lib/stats'
+import type { MatchInfo } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
+import Plates from './Plate'
+
+export function useMatchInfo() {
+  const loopNo = useMatch((match) => match.loopNo) // a new T20 has other teams
+  return useQuery({
+    queryKey: ['match', loopNo],
+    queryFn: () => api<MatchInfo>('/api/matches/demo'),
+    refetchInterval: 30_000,
+  }).data
+}
+
+const lastName = (name: string) => name.split(' ').at(-1)
 
 export default function Scoreboard() {
-  const { connected, status, score, batters, bowler, loopNo } = useMatch()
-  const newest = useMatch((match) => match.balls[0])
-  const balls = useMatch((match) => match.balls)
+  const { connected, status, score, batters, bowler, balls } = useMatch()
+  const info = useMatchInfo()
+  const newest = balls[0]
 
   if (!score) {
     return (
-      <section className="grid min-h-40 place-items-center rounded bg-green-950 p-4 text-white">
+      <p className="py-10 text-center text-soft">
         {connected ? 'The first match is about to start.' : 'Connecting to the match…'}
-      </section>
+      </p>
     )
   }
 
@@ -18,43 +34,93 @@ export default function Scoreboard() {
   const thisOver = balls
     .filter(
       (ball) =>
-        ball.loopNo === newest.loopNo &&
-        ball.innings === newest.innings &&
-        ball.over === newest.over,
+        ball.loopNo === newest.loopNo && ball.innings === newest.innings && ball.over === newest.over,
     )
     .reverse()
+  // Between two innings the score is already the new one, and the newest ball still an old one
+  const sameInnings = newest && score.overs !== '0.0'
+  const innings = sameInnings ? inningsBalls(balls, newest.loopNo, newest.innings) : null
+  const team = info?.teams.find(({ short }) => short === score.battingTeam)?.name
+  const needed = score.target === null ? 0 : Math.max(score.target - score.runs, 0)
+  const live = connected && status === 'live'
 
   return (
-    <section aria-label="Score" className="rounded bg-green-950 p-4 text-white">
-      <p className="flex justify-between gap-4 text-sm">
-        <span>Match {loopNo}</span>
+    <section aria-label="Score" className="grid justify-items-center gap-3 text-center">
+      <p className="flex items-center gap-2 text-sm font-medium text-soft">
+        <span className={`size-1.5 rounded-full ${live ? 'animate-breathe bg-four' : 'bg-six'}`} />
         {/* Reconnecting: the last score stays, but nobody should think it is live */}
-        <span className={connected && status === 'live' ? '' : 'font-bold text-amber-300'}>
-          {!connected ? 'Reconnecting…' : status === 'live' ? 'Live' : 'Match paused'}
+        {!live && (
+          <strong className="font-medium text-six">
+            {connected ? 'Match paused' : 'Reconnecting…'}
+          </strong>
+        )}
+        {team ?? score.battingTeam}
+      </p>
+
+      <p className="numerals flex items-end gap-[0.1em] text-[4.25rem] leading-none sm:text-[5rem]">
+        <Plates value={score.runs} />
+        <span className="text-[0.5em] leading-[1.6] font-normal text-faint" aria-label="for">
+          /
+        </span>
+        <Plates value={score.wickets} />
+        <span className="ml-[0.22em] grid gap-1 self-center text-left font-sans text-xl leading-none font-semibold">
+          {score.overs}
+          <span className="text-xs font-medium text-faint">overs</span>
         </span>
       </p>
 
-      <p className="mt-2 flex flex-wrap items-baseline gap-x-4 tabular-nums">
-        <span className="text-xl">{score.battingTeam}</span>
-        <span className="text-5xl font-bold">
-          {score.runs}/{score.wickets}
-        </span>
-        <span className="text-xl">{score.overs} overs</span>
-      </p>
-      <p className="mt-1 tabular-nums">
-        Run rate {score.runRate.toFixed(2)}
-        {score.target !== null && ` · Target ${score.target}`}
-        {score.requiredRate !== null && ` · Needs ${score.requiredRate.toFixed(2)} an over`}
+      <p className="text-sm text-soft tabular-nums">
+        {score.target === null ? (
+          <>
+            Run rate <b className="font-semibold text-ink">{score.runRate.toFixed(2)}</b>
+          </>
+        ) : needed === 0 ? (
+          'Target reached'
+        ) : (
+          <>
+            Needs <b className="font-semibold text-ink">{needed}</b> from{' '}
+            <b className="font-semibold text-ink">{ballsLeft(score.overs)}</b> balls
+            <span className="text-faint">
+              {' '}
+              · {score.runRate.toFixed(2)} now, {score.requiredRate?.toFixed(2) ?? '–'} required
+            </span>
+          </>
+        )}
       </p>
 
-      <p className="mt-3 text-sm">
-        Batting: {batters.map((batter) => batter.name).join(', ')}
-        {bowler && ` · Bowling: ${bowler.name}`}
-      </p>
-      <div className="mt-3 flex min-h-8 flex-wrap items-center gap-2 text-sm">
-        {newest && <span>Over {newest.over}:</span>}
+      <div className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-1 text-sm tabular-nums">
+        {/* In a fixed order. Otherwise they change places after every single */}
+        {batters.toSorted((a, b) => a.id - b.id).map((batter) => {
+          const own = innings && batting(innings, batter.id)
+          const out = newest?.wicket?.playerOut.id === batter.id
+          return (
+            <span key={batter.id} className={out ? 'text-faint line-through' : 'text-soft'}>
+              {lastName(batter.name)}{' '}
+              {own && (
+                <>
+                  <b className="font-semibold text-ink">{own.runs}</b> ({own.balls})
+                </>
+              )}
+            </span>
+          )
+        })}
+        {bowler && (
+          <span className="text-soft before:mr-5 before:text-faint before:content-['v']">
+            {lastName(bowler.name)}{' '}
+            {innings && (
+              <b className="font-semibold text-ink">
+                {bowling(innings, bowler.id).wickets}/{bowling(innings, bowler.id).runs}
+              </b>
+            )}
+          </span>
+        )}
+      </div>
+
+      <div className="flex min-h-7 flex-wrap items-center justify-center gap-1.5">
         {thisOver.map((ball) => (
-          <BallChip key={ball.seq} ball={ball} />
+          <span key={ball.seq} className="animate-arrive">
+            <BallChip ball={ball} />
+          </span>
         ))}
       </div>
 

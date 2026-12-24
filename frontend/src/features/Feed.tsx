@@ -1,29 +1,64 @@
+import { useState } from 'react'
+import { Empty, QuietButton } from '../components'
+import { kindOf } from '../lib/shots'
 import type { Ball } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
 
+// The two who write our commentary: backend/app/ai/commentary.py
+const COMMENTATORS = { calm: 'Professor Googly', loud: 'Bunty Dhamaka' }
+const PAGE = 40
+
 export default function Feed() {
   const balls = useMatch((match) => match.balls)
+  const liveSince = useMatch((match) => match.liveSince)
+  const [count, setCount] = useState(PAGE)
+  // The server doesn't tell us if the AI is switched on. But if it wrote one of the last ten lines,
+  // the next one is on its way too
+  const aiIsOn = balls.slice(0, 10).some((ball) => ball.commentary.source === 'ai')
 
+  if (balls.length === 0) return <Empty>The first ball is on its way.</Empty>
   return (
-    <section className="rounded bg-white p-4">
-      <h2 className="mb-2 font-bold">Ball by ball</h2>
-      {balls.length === 0 && <p>No balls yet.</p>}
+    <>
       <ol>
-        {balls.map((ball) => (
-          <li key={ball.seq}>
+        {balls.slice(0, count).map((ball, place) => (
+          <li key={ball.seq} className={ball.seq > liveSince ? 'animate-arrive' : ''}>
             <Headline ball={ball} />
-            <div className="flex items-center gap-3 border-t border-stone-200 py-2">
-              <span className="w-10 shrink-0 text-sm tabular-nums">
-                {ball.over - 1}.{ball.ball}
-              </span>
-              <BallChip ball={ball} />
-              <span className="min-w-0">{ball.commentary.text}</span>
-            </div>
+            <Row ball={ball} waiting={aiIsOn && place < 3 && ball.seq > liveSince} />
           </li>
         ))}
       </ol>
-    </section>
+      {balls.length > count && (
+        <QuietButton className="mt-3 w-full" onClick={() => setCount(count + PAGE)}>
+          Earlier balls
+        </QuietButton>
+      )}
+    </>
+  )
+}
+
+function Row({ ball, waiting }: { ball: Ball; waiting: boolean }) {
+  const { text, source, voice } = ball.commentary
+  const kind = kindOf(ball)
+  const big = kind !== 'dot' && kind !== 'run'
+  return (
+    <div className="flex gap-3 border-t border-line py-3">
+      <div className="grid w-9 shrink-0 content-start justify-items-center gap-1.5">
+        <BallChip ball={ball} />
+        <span className="text-xs text-faint tabular-nums">
+          {ball.over - 1}.{ball.ball}
+        </span>
+      </div>
+      {/* key: when the AI's line replaces the ready-made one, it fades in */}
+      <div key={source} className={`min-w-0 ${source === 'ai' ? 'ai-line' : ''}`}>
+        <p className={`text-pretty ${big ? 'font-medium text-ink' : 'text-soft'}`}>{text}</p>
+        {source === 'ai' ? (
+          <p className="mt-1 text-xs text-faint">{COMMENTATORS[voice]}</p>
+        ) : (
+          waiting && <p className="ai-coming mt-1 text-xs text-faint">AI commentary coming…</p>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -36,8 +71,11 @@ function Headline({ ball }: { ball: Ball }) {
   else if (ball.events.includes('over_end')) text = `End of over ${ball.over}`
   if (!text) return null
   return (
-    <p className="mt-2 bg-stone-100 px-2 py-1 text-sm font-bold">
-      {text} · {battingTeam} {runs}/{wickets}
+    <p className="flex justify-between gap-3 border-t border-line py-2.5 text-xs font-medium text-faint">
+      {text}
+      <span className="text-soft tabular-nums">
+        {battingTeam} {runs}/{wickets}
+      </span>
     </p>
   )
 }

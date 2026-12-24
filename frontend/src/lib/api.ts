@@ -18,7 +18,11 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<Answer>(path: string, body?: object): Promise<Answer> {
+export async function api<Answer>(
+  path: string,
+  body?: object,
+  patience = 10_000,
+): Promise<Answer> {
   const { token, logOut } = useSession.getState()
   const headers: Record<string, string> = {}
   if (token) headers.Authorization = `Bearer ${token}`
@@ -31,11 +35,11 @@ export async function api<Answer>(path: string, body?: object): Promise<Answer> 
       method: body ? 'POST' : 'GET',
       headers,
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(patience),
     })
     data = await response.json()
   } catch {
-    // No network, no answer in 10 seconds, or an answer that isn't JSON: Vite sends an empty one
+    // No network, no answer in time, or an answer that isn't JSON: Vite sends an empty one
     // when the backend isn't running
     throw new ApiError(0, 'NO_ANSWER', 'The server is not answering. Please try again.')
   }

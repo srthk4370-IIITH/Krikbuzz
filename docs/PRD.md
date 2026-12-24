@@ -1527,7 +1527,7 @@ The spec says "one line of AI commentary for every ball". We read that as one en
 
 **Thinking off:** `reasoning_effort="none"`. With the default, 13 of 41 replies were empty, because hidden thinking used up the token limit. Measured without it, with the prompt of 25 Dec: about 540 tokens in, 50 out (half of the balls big moments), median 1.5 s.
 
-**Website, with the polished one (not in the basic website):** the normal (template) line is shown at once, with a small tag next to it: "AI commentary coming…". When the AI line arrives, it replaces the normal line and the tag goes. If none comes within 5 seconds, the tag goes and the normal line stays.
+**Website, with the polished one (not in the basic website):** the normal (template) line is shown at once, with a small tag next to it: "AI commentary coming…". When the AI line arrives, it replaces the normal line and the tag goes. If none comes within 5 seconds, the tag goes and the normal line stays. The browser doesn't know if the AI is switched on, so the tag only shows if one of the last ten lines came from the AI.
 
 **After the reply:** trim; reject if empty, over 400 characters, or the number check (17.3) fails. Then save to `commentary` and publish a `commentary` message. Timeout 4 seconds **[Agreed 24 Dec, was 2]**: a line usually takes 1.5 s, the slowest took 4.3 s, and nobody waits, because the template line is already shown. On failure the template line stays.
 
@@ -1633,9 +1633,14 @@ In a sense: we fetch facts first, then generate. But we fetch with **functions o
 
 ## 19. Frontend
 
-### 19.1 Look: tin scoreboard with gully teams [Agreed]
+### 19.1 Look: a floodlit ground at night [Built 25 Dec]
 
-Deep green metal scoreboard, white painted numerals on plates that **flip** on each ball, small tin tags for wickets. Everything else is calm: clear typography, plenty of space, readable at a glance. Dark mode included. Exact colours and fonts are decided together when styling starts. **Only the scoreboard gets the big effect.**
+Almost black, with one living thing in the middle: the cricket ground, drawn in dots, under four floodlights. Every ball is played on it live, sixes land in the stands, and the shots of the innings stay as a wagon wheel. Above it the tin scoreboard: dark metal plates with white numerals that **flip**. Everything else is quiet glass around it. The feel comes from tryfarsight.space (Saarthak's reference): calm, precise, always slightly moving. Nothing is copied from it.
+
+- **Colour only has meanings:** green a four, gold a six, red a wicket. Tokens in `src/index.css`.
+- **One font:** Archivo, narrow for the scoreboard, wide for the name.
+- **Motion:** no bouncing. The intro (2.6 s, big screens, once per tab, any key or click ends it) switches the lights on. Reduced motion turns it all off.
+- **Dark only.** A night match has no light mode.
 
 ### 19.2 Routes
 
@@ -1649,20 +1654,18 @@ Deep green metal scoreboard, white painted numerals on plates that **flip** on e
 
 ### 19.3 Match screen
 
+From 1024 px, everything on one screen without scrolling:
+
 ```
-┌───────────────────────────────┐
-│  TIN SCOREBOARD (fixed)       │  team, runs/wkts, overs, RR, target
-│  batters · bowler · this over │
-├───────────────────────────────┤
-│ Live | Scorecard | Graphs |   │  tabs
-│ Predict | Chat                │
-├───────────────────────────────┤
-│  tab content                  │
-│                         [Ask] │  floating button → bottom sheet
-└───────────────────────────────┘
+┌ Krikbuzz  Live | Season                              Log in ┐
+│ ┌Live|Scorecard|Graphs┐   TIN SCOREBOARD    ┌ Predict     ┐ │
+│ │ feed with           │   batters, bowler   └─────────────┘ │
+│ │ AI commentary       │   ( THE GROUND )    ┌Chat|Leaders ┐ │
+│ └─────────────────────┘   [ Ask the match ] └─────────────┘ │
+└ Live · Match 57 · Ball 812 · 3 watching ────────────────────┘
 ```
 
-Desktop (≥ 1024px): scoreboard on top; feed, scorecard and chat in three columns.
+Phone: scoreboard, ground, then one panel with all tabs; the Ask bar stays at the bottom. The ground is `lib/ground.ts` (canvas, no library), and can be turned by dragging. The batters' and the bowler's numbers are counted in the browser from the balls of the innings (`lib/stats.ts`), so not every ball costs a request.
 
 | Tab | Shows | Data |
 |---|---|---|
@@ -1935,6 +1938,26 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 
 **Limit:** online by the night of 25 Dec, even if the website is still ugly, because AWS is new to us and points only count on the live link.
 
+**Plan for the last days [Agreed 25 Dec, at night].** Where it differs, it wins:
+
+1. **Deploy** (25 Dec, first thing): 1.7, 2.8, 3.7, 4.7. A limit on Ask before the link is public
+2. **Finish backend and AI:** 5.3 innings summary, AI limits (6.1), Hindi abuse in the chat (below), player quirks in the commentary
+3. **Polish the backend:** every endpoint exactly as in the spec, called in Postman on the live link (28.3)
+4. **Polish the website:** the list below
+5. **New features** (26 and 27 Dec): 5.5 PWA, then the rest of 6.3. No new features after 4 PM on 27 Dec, submit by 8 PM
+
+**Saarthak's list after seeing the new website (25 Dec)**
+
+| What | Notes |
+|---|---|
+| Result of your guess, as soon as the over ends | A clear moment, such as "Over 12: 8 runs. You said 6-10: +10". The worker already scores the guess and sends `leaderboard`; then the website asks for `predictions/me` again. Perhaps the over's total has to be added there |
+| Chat lets Hindi abuse through | Seen: a common three-word Hindi insult. The word list only has longer forms, and OpenAI's moderation gives it 0.02, while the same in English gets 0.89. So: more words, and try the text model as a second judge for what isn't English. Test with `moderation_cases.json` |
+| Google sign-in | 14.4. Needs the Firebase web settings |
+| Chat design | Better than a plain list |
+| The ground takes too much of the screen | Rethink the balance between the ground, the numbers and the graphs |
+| Settings | None yet. For example: intro, motion, the AI's lines, sound |
+| More kinds of graphs, from a list: click one to see it | Last |
+
 ### Tue 22 Dec: the cricket engine
 
 | ☐ | Step | Who | Read | Done when |
@@ -1980,11 +2003,11 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 
 | ☐ | Step | Who | Read | Done when |
 |---|---|---|---|---|
-| ☐ 4.1 | Tailwind, Vite proxy, routes, colours and fonts | C | 6.3, 19.1, 19.2 | Empty pages open on a phone |
+| ☑ 4.1 | Tailwind, Vite proxy, routes, colours and fonts | C | 6.3, 19.1, 19.2 | Empty pages open on a phone |
 | ☑ 4.2 | `types.ts`, `socket.ts`, `api.ts`, store | S | 11.6, 19.4 | Balls arrive in the store; reconnect works |
-| ☐ 4.3 | Scoreboard with flips, live feed, scorecard | B | 19.3, 19.5 | Live match on screen |
-| ☐ 4.4 | Login, signup, Predict tab, leaderboard | B | 14.4, 19.7 | A fan can predict and see points |
-| ☐ 4.5 | Chat tab; Home page | B | 16.4, 19.2 | Two phones can chat |
+| ☑ 4.3 | Scoreboard with flips, live feed, scorecard | B | 19.3, 19.5 | Live match on screen |
+| ☑ 4.4 | Login, signup, Predict tab, leaderboard | B | 14.4, 19.7 | A fan can predict and see points |
+| ☑ 4.5 | Chat tab; Home page | B | 16.4, 19.2 | Two phones can chat |
 | ☐ 4.6 | Loading, empty, error, connection states; accessibility | B | 19.6, 19.11 | Keyboard-only use works |
 | ☐ 4.7 | Deploy | B | 21.6 | It all works on the live link |
 
@@ -1995,7 +2018,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☑ 5.1 | `ai/client.py` (C), `number_check.py`, commentary in the worker | S | 17.1, 17.3 | AI lines appear while someone watches |
 | ☑ 5.2 | Ask: tools, agent (AskSheet comes with the polished website) | S | 17.2 | Top scorer is answered; nonsense is refused |
 | ☐ 5.3 | Innings summary and highlight cards | B | 17.4, 19.10 | They appear when an innings ends |
-| ☐ 5.4 | Manhattan and worm graphs | B | 19.9 | Both show live data |
+| ☑ 5.4 | Manhattan and worm graphs | B | 19.9 | Both show live data |
 | ☐ 5.5 | PWA with offline scorecard | C | 19.12 | It works offline after one visit |
 | ☐ 5.6 | Deploy; README and ARCHITECTURE first drafts | B | 26.1, 26.2 | **Every mandatory item works on the live link** |
 

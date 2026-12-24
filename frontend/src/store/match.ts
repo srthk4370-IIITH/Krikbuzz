@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type {
   Ball,
   ChatMessage,
+  Commentary,
   MatchStatus,
   Message,
   OpenOver,
@@ -15,6 +16,7 @@ import type {
 
 const KEEP = 300 // balls in the feed, a bit more than one T20
 const KEEP_CHAT = 200
+const WORTH_IT = 4 // fewer missed balls than this: no need to offer a replay
 
 export type MatchState = {
   connected: boolean
@@ -28,6 +30,8 @@ export type MatchState = {
   lastSeq: number | null // the newest ball we have. The next connection asks for the ones after it
   balls: Ball[] // newest first
   chat: ChatMessage[] // oldest first
+  liveSince: number // the newest ball when we connected. Later ones were seen live
+  missed: { after: number; upTo: number } | null // while we were away, for "Catch me up"
 }
 
 export const EMPTY: MatchState = {
@@ -42,6 +46,8 @@ export const EMPTY: MatchState = {
   lastSeq: null,
   balls: [],
   chat: [],
+  liveSince: 0,
+  missed: null,
 }
 
 /** Which over can be guessed after this ball. The same table as PRD 15.2. */
@@ -67,9 +73,15 @@ export function mergeChat(old: ChatMessage[], more: ChatMessage[]): ChatMessage[
 function afterSnapshot(state: MatchState, snapshot: Snapshot): MatchState {
   // The server has fewer balls than we do: its database is new, so what we have is worthless
   const startAgain = state.lastSeq !== null && snapshot.latestSeq < state.lastSeq
+  const away = !startAgain && state.lastSeq !== null && !snapshot.truncated && snapshot.missed
   return {
     ...state,
     connected: true,
+    liveSince: snapshot.latestSeq,
+    missed:
+      away && away >= WORTH_IT
+        ? { after: snapshot.latestSeq - away, upTo: snapshot.latestSeq }
+        : state.missed,
     status: snapshot.status,
     loopNo: snapshot.loopNo,
     score: snapshot.score,
@@ -101,12 +113,22 @@ function afterBall(state: MatchState, ball: Ball): MatchState {
   }
 }
 
+/** The AI's line for a ball we have. Fans who come later get it with the ball itself. */
+function afterCommentary(state: MatchState, seq: number, line: Commentary): MatchState {
+  const balls = state.balls.map((ball) => (ball.seq === seq ? { ...ball, commentary: line } : ball))
+  return { ...state, balls }
+}
+
 export function afterMessage(state: MatchState, message: Message): MatchState {
   switch (message.type) {
     case 'snapshot':
       return afterSnapshot(state, message)
     case 'ball':
       return afterBall(state, message)
+    case 'commentary': {
+      const { seq, text, source, voice } = message
+      return afterCommentary(state, seq, { text, source, voice })
+    }
     case 'chat':
       return { ...state, chat: mergeChat(state.chat, [message]) }
     case 'status':
@@ -121,6 +143,7 @@ type Actions = {
   setConnected: (connected: boolean) => void
   addOlder: (balls: Ball[]) => void // the balls before we arrived, for the feed only
   addChat: (messages: ChatMessage[]) => void
+  caughtUp: () => void
 }
 
 export const useMatch = create<MatchState & Actions>((set) => ({
@@ -128,5 +151,6 @@ export const useMatch = create<MatchState & Actions>((set) => ({
   receive: (message) => set((state) => afterMessage(state, message)),
   setConnected: (connected) => set({ connected }),
   addChat: (messages) => set((state) => ({ chat: mergeChat(state.chat, messages) })),
+  caughtUp: () => set({ missed: null }),
   addOlder: (balls) => set((state) => ({ balls: merge(balls, state.balls) })),
 }))

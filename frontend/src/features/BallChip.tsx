@@ -1,3 +1,4 @@
+import { kindOf } from '../lib/shots'
 import type { Ball } from '../lib/types'
 
 /** "4", "W", "Wd", "2Nb": one ball in a few letters. */
@@ -9,17 +10,20 @@ function ballText(ball: Ball): string {
   return String(runs)
 }
 
-export default function BallChip({ ball }: { ball: Ball }) {
-  const text = ballText(ball)
-  let colour = 'bg-stone-200 text-stone-900'
-  if (ball.wicket) colour = 'bg-red-700 text-white'
-  else if (ball.runsBat === 4 || ball.runsBat === 6) colour = 'bg-green-700 text-white'
+const LOOK = {
+  dot: 'bg-fill text-faint',
+  run: 'bg-fill-strong text-ink',
+  four: 'bg-four text-night',
+  six: 'bg-six text-night',
+  wicket: 'bg-out text-night',
+}
 
+export default function BallChip({ ball }: { ball: Ball }) {
   return (
     <span
-      className={`grid h-8 min-w-8 shrink-0 place-items-center rounded px-1 text-sm font-bold ${colour}`}
+      className={`numerals grid h-7 min-w-7 shrink-0 place-items-center rounded-lg px-1 text-sm ${LOOK[kindOf(ball)]}`}
     >
-      {text}
+      {ballText(ball)}
     </span>
   )
 }

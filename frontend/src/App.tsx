@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, Navigate, Route, Routes } from 'react-router'
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
+import { Mark } from './components'
 import { useSession } from './lib/session'
 import AuthPage from './pages/AuthPage'
 import MatchPage from './pages/MatchPage'
@@ -8,9 +9,9 @@ import SeasonPage from './pages/SeasonPage'
 
 export default function App() {
   return (
-    <>
+    <div className="relative min-h-dvh overflow-x-clip lg:min-h-[max(100dvh,40rem)]">
       <Header />
-      <main className="mx-auto max-w-6xl p-4">
+      <main>
         <Routes>
           <Route path="/" element={<Navigate to="/match/demo" replace />} />
           <Route path="/match/demo" element={<MatchPage />} />
@@ -19,10 +20,10 @@ export default function App() {
           {/* key: a fresh form, without the error of the other page */}
           <Route path="/login" element={<AuthPage key="login" mode="login" />} />
           <Route path="/signup" element={<AuthPage key="signup" mode="signup" />} />
-          <Route path="*" element={<p>There is no such page.</p>} />
+          <Route path="*" element={<Lost />} />
         </Routes>
       </main>
-    </>
+    </div>
   )
 }
 
@@ -30,24 +31,29 @@ function Header() {
   const user = useSession((session) => session.user)
   const logOut = useSession((session) => session.logOut)
   const queryClient = useQueryClient()
-
+  const tab =
+    'press grid min-h-11 place-items-center rounded-lg px-3 text-sm font-medium text-soft hover:text-ink aria-[current=page]:bg-white/14 aria-[current=page]:text-ink lg:min-h-9'
+  const quiet = 'grid min-h-11 place-items-center px-2 text-sm text-soft transition-colors hover:text-ink'
   return (
-    <header className="border-b border-stone-300 bg-white">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
-        <Link to="/match/demo" className="mr-auto text-lg font-bold">
-          Krikbuzz Live
-        </Link>
-        <Link to="/season" className="py-2 underline">
+    <header className="relative z-30 flex items-center gap-1 px-4 py-3 sm:gap-2 lg:h-19">
+      <Link to="/match/demo" className="mr-2 flex min-h-11 items-center gap-2 sm:mr-4" aria-label="Krikbuzz, live match">
+        <Mark />
+        <span className="wordmark hidden text-lg min-[26rem]:block">Krikbuzz</span>
+      </Link>
+      <nav className="flex gap-0.5 rounded-xl bg-fill p-1">
+        <NavLink to="/match/demo" end className={tab}>
+          Live
+        </NavLink>
+        <NavLink to="/season" className={tab}>
           Season
-        </Link>
+        </NavLink>
+      </nav>
+      <div className="ml-auto flex min-w-0 items-center gap-1">
         {user ? (
           <>
-            <span className="min-w-0 truncate">
-              {user.name}
-              {user.role === 'admin' && ' (admin)'}
-            </span>
+            <span className="min-w-0 truncate px-2 text-sm">{user.name}</span>
             <button
-              className="min-h-11 cursor-pointer underline"
+              className={quiet}
               onClick={() => {
                 logOut()
                 queryClient.clear() // the next person must not see this one's guesses
@@ -58,15 +64,30 @@ function Header() {
           </>
         ) : (
           <>
-            <Link to="/login" className="py-2 underline">
+            <Link to="/login" className={quiet}>
               Log in
             </Link>
-            <Link to="/signup" className="py-2 underline">
+            <Link
+              to="/signup"
+              className="press grid min-h-11 place-items-center rounded-full bg-ink px-4 text-sm font-semibold whitespace-nowrap text-night hover:bg-white lg:min-h-9"
+            >
               Sign up
             </Link>
           </>
         )}
       </div>
     </header>
+  )
+}
+
+function Lost() {
+  return (
+    <div className="grid justify-items-center gap-3 px-4 pt-[18vh] text-center">
+      <h1 className="text-2xl font-semibold">That one went out of the ground.</h1>
+      <p className="text-soft">There is no such page.</p>
+      <Link to="/match/demo" className="mt-2 font-semibold underline underline-offset-4">
+        Back to the match
+      </Link>
+    </div>
   )
 }

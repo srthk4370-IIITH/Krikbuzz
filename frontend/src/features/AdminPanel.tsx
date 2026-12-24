@@ -1,7 +1,18 @@
 import { useMutation } from '@tanstack/react-query'
+import { Problem, QuietButton } from '../components'
 import { api } from '../lib/api'
 
-const EVENTS = ['dot', 'one', 'two', 'three', 'four', 'six', 'wicket', 'wide', 'noball']
+const EVENTS = {
+  dot: 'Dot ball',
+  one: 'One',
+  two: 'Two',
+  three: 'Three',
+  four: 'Four',
+  six: 'Six',
+  wicket: 'Wicket',
+  wide: 'Wide',
+  noball: 'No-ball',
+}
 
 /** Only shown to an admin. Hiding it is not the protection: the server checks the token. */
 export default function AdminPanel() {
@@ -9,30 +20,24 @@ export default function AdminPanel() {
     mutationFn: (event?: string) => api('/api/matches/demo/simulate', { event }),
   })
   return (
-    <section className="mt-4 rounded bg-white p-4">
-      <h2 className="mb-2 font-bold">Admin: bowl an extra ball now</h2>
-      <div className="flex flex-wrap gap-2">
-        {EVENTS.map((event) => (
-          <button
-            key={event}
-            onClick={() => bowl.mutate(event)}
-            className="min-h-11 cursor-pointer rounded border border-stone-400 px-3"
-          >
-            {event}
-          </button>
+    <>
+      <p className="text-lg font-semibold">
+        Bowl a ball now
+        <span className="block text-sm font-normal text-soft">
+          An extra one. The match goes on after it.
+        </span>
+      </p>
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        {Object.entries(EVENTS).map(([event, name]) => (
+          <QuietButton key={event} className="rounded-xl!" onClick={() => bowl.mutate(event)}>
+            {name}
+          </QuietButton>
         ))}
-        <button
-          onClick={() => bowl.mutate(undefined)}
-          className="min-h-11 cursor-pointer rounded border border-stone-400 px-3"
-        >
-          random
-        </button>
+        <QuietButton className="col-span-3 rounded-xl!" onClick={() => bowl.mutate(undefined)}>
+          Let the match decide
+        </QuietButton>
       </div>
-      {bowl.error && (
-        <p role="alert" className="mt-2 text-red-700">
-          {bowl.error.message}
-        </p>
-      )}
-    </section>
+      <Problem error={bowl.error} />
+    </>
   )
 }

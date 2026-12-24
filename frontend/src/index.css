@@ -1,11 +1,251 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/archivo/wdth.css';
 
-/* Plain on purpose. The tin scoreboard look, fonts and dark mode come with the polishing (PRD 19.1) */
+/* A night match. The stage is almost black, and only the ground is lit. Colour always means
+   something: green a four, gold a six, red a wicket. PRD 19.1 */
+@theme {
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+
+  --color-night: #050706;
+  --color-ink: #f3f4ee; /* what matters */
+  --color-soft: rgb(236 240 232 / 0.66); /* what explains it */
+  --color-faint: rgb(236 240 232 / 0.52); /* labels */
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-fill: rgb(255 255 255 / 0.05);
+  --color-fill-strong: rgb(255 255 255 / 0.12);
+
+  --color-four: #62d394;
+  --color-six: #f6c550;
+  --color-out: #ff6a5e;
+  --color-second: #8db8ff; /* innings 2 in the graphs. Innings 1 is ink */
+
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-arrive: arrive 0.5s var(--ease-out-soft);
+  --animate-breathe: breathe 2.5s ease-in-out infinite;
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.35;
+    }
+  }
+}
+
 @layer base {
+  html {
+    background: var(--color-night);
+    color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+  }
   body {
-    @apply bg-stone-100 text-stone-900;
+    @apply font-sans text-[0.9375rem] leading-normal text-ink antialiased;
+  }
+  button:not(:disabled),
+  a {
+    @apply cursor-pointer;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-green-700;
+    @apply outline-2 outline-offset-2 outline-ink;
+  }
+}
+
+/* Glass: lets the lit ground shine through a little. The bright line on top is light on its edge */
+@utility glass {
+  background: rgb(16 20 18 / 0.72);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.09),
+    0 24px 60px -20px rgb(0 0 0 / 0.8);
+  backdrop-filter: blur(28px) saturate(1.6);
+}
+
+/* On a phone nothing shines through: the panels stand on plain black. A blur would only cost battery */
+@media (width < 64rem) {
+  .glass {
+    background: #0e1210;
+    backdrop-filter: none;
+  }
+}
+
+/* Painted numerals: narrow and heavy, as on a scoreboard */
+@utility numerals {
+  font-stretch: 78%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+@utility wordmark {
+  font-stretch: 125%;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+/* A button answers when the finger goes down, not when it comes up */
+@utility press {
+  transition:
+    transform 0.15s ease-out,
+    background-color 0.2s,
+    opacity 0.2s;
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+/* The end of a scrolling list fades out, instead of being cut off */
+@utility fade-end {
+  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+}
+
+/* ---------- One plate of the scoreboard: see features/Plate.tsx ---------- */
+
+.plate {
+  position: relative;
+  display: inline-block;
+  width: 0.7em;
+  height: 1.12em;
+  line-height: 1.12em;
+  text-align: center;
+  perspective: 5em;
+}
+.plate > span {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 0.09em;
+  background: linear-gradient(#262d29, #1a201c 49%, #121714 51%, #191f1b);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  backface-visibility: hidden;
+}
+.plate > .top {
+  clip-path: inset(0 0 50% 0);
+}
+.plate > .bottom {
+  clip-path: inset(50% 0 0 0);
+}
+.plate > .falling {
+  animation: fall 0.22s ease-in forwards;
+}
+.plate > .landing {
+  animation: land 0.26s 0.22s var(--ease-out-soft) backwards;
+}
+.plate::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 0.5px) 0 auto;
+  height: 1px;
+  background: rgb(0 0 0 / 0.75);
+}
+@keyframes fall {
+  to {
+    transform: rotateX(-90deg);
+  }
+}
+@keyframes land {
+  from {
+    transform: rotateX(90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass {
+    background: #101412;
+    backdrop-filter: none;
+    border-color: rgb(255 255 255 / 0.3);
+  }
+}
+
+/* FOUR, SIX, OUT: comes with the ball from the bat, and dissolves */
+.moment {
+  opacity: 0;
+  animation: moment 2s 0.25s linear;
+}
+@keyframes moment {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+    filter: blur(12px);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1.02);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05);
+    filter: blur(8px);
+  }
+}
+
+/* The AI's line comes into focus. Its tag gives up after 5 seconds: PRD 17.1 */
+.ai-line {
+  animation: focus 0.6s var(--ease-out-soft);
+}
+@keyframes focus {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+.ai-coming {
+  animation:
+    breathe 1.6s ease-in-out infinite,
+    give-up 0.3s 5s forwards;
+}
+@keyframes give-up {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+.ai-coming.no-end {
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+/* The intro: each letter is a lamp that goes on */
+.intro-mark {
+  animation: arrive 0.8s var(--ease-out-soft) backwards;
+}
+.intro-letter {
+  animation: lamp 0.7s linear backwards;
+}
+@keyframes lamp {
+  0%,
+  22% {
+    opacity: 0.08;
+  }
+  10%,
+  30% {
+    opacity: 0.7;
+  }
+  38% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+    text-shadow: 0 0 40px rgb(235 250 238 / 0.9);
+  }
+  100% {
+    text-shadow: 0 0 40px rgb(235 250 238 / 0);
   }
 }
