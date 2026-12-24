@@ -82,6 +82,8 @@ def address(tmp_path_factory):
         app = subprocess.Popen(
             [python, "-m", "uvicorn", "tests.contract.fake_app:app", "--port", str(port)],
             cwd=BACKEND,
+            # Without this, Windows leaves out the empty ones, and the app reads your .env instead
+            env=dict(os.environ),
             stdout=log,
             stderr=log,
         )
