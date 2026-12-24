@@ -164,6 +164,7 @@ class Game:
         data = api.get("/internal/state", headers=KEY).json()
         self.state = build_state(data | {"loop": loop.json()})
         self.random = Random(1)  # the same match in every run
+        self.finished = {}  # loop_no -> its state at the end
 
     def next_body(self, event: str | None = None) -> dict:
         """Bowl a ball, and return what the simulator would send for it."""
@@ -182,6 +183,7 @@ class Game:
         """Start the next T20, as the simulator does when one has ended."""
         from app.simulator.loop import build_state
 
+        self.finished[self.state.loop_no] = self.state
         number = self.state.loop_no + 1
         body = {"matchId": "demo", "loopNo": number}
         loop = self.api.post("/internal/loops", json=body, headers=KEY)

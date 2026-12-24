@@ -9,11 +9,10 @@ backend passes the request on to here.
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Literal
 
 from fastapi import Depends, FastAPI
-from pydantic import BaseModel
 
+from app.admin.schemas import SimulateBody
 from app.errors import add_error_handlers
 from app.ingest.routes import check_key
 from app.logging import setup_logging
@@ -39,16 +38,8 @@ app = FastAPI(title="Krikbuzz simulator", lifespan=lifespan)
 add_error_handlers(app)
 
 
-class BowlIn(BaseModel):
-    # READ: Literal means "one of exactly these". Anything else gets a 400, so the loop never
-    # sees a made-up event. None is a normal random ball. The names are those in odds.py
-    event: (
-        Literal["dot", "one", "two", "three", "four", "six", "wicket", "wide", "noball"] | None
-    ) = None
-
-
 @app.post("/internal/bowl", status_code=202, dependencies=[Depends(check_key)])
-async def post_bowl(data: BowlIn):
+async def post_bowl(data: SimulateBody):
     # READ: 202 means "accepted, not done yet". We only put it in the queue. The loop is
     # waiting on that queue, so it wakes up and bowls the ball
     admin_events.put_nowait(data.event)

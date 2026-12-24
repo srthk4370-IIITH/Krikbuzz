@@ -2,9 +2,15 @@
 
     GET /api/matches                        which match is on, and the score now
     GET /api/matches/demo/balls?since=800   every ball after 800
+    GET /api/matches/demo                   the same, with batters, bowler and the open over
+    GET /api/matches/demo/scorecard?loop=3  the full scorecard. Without loop: the T20 now
+    GET /api/matches/demo/graphs?innings=1  runs per over, running total, wagon wheel
+    GET /api/matches/demo/history           finished T20s, newest first
+    GET /api/season?season=2                points table and best players
 
-The WebSocket tells fans what happens. Here they ask, and get one answer. Both come from the
-same place: this backend's memory (live, in realtime/state.py). So no database, and no await.
+The WebSocket tells fans what happens. Here they ask, and get one answer. The live match comes
+from the same place for both: this backend's memory (live, in realtime/state.py). So no database,
+and no await. Old T20s, the graphs and the season come from the database, in service.py.
 """
 
 import json
@@ -12,12 +18,19 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
 
+from app.engine.fixtures import fixture
+from app.engine.scorecard import scorecard
 from app.errors import AppError
-from app.realtime.messages import score_part
+from app.matches import service
+from app.realtime.hub import hub
+from app.realtime.messages import score_part, snapshot_message
 from app.realtime.state import live
 
 # READ: every address here starts with /api/matches
 router = APIRouter(prefix="/api/matches")
+season_router = APIRouter()  # /api/season has another beginning
+
+Positive = Annotated[int | None, Query(ge=1, le=1_000_000)]
 
 MATCH_NAME = "Krikbuzz Gully League"
 
@@ -59,6 +72,21 @@ async def get_matches():
     return {"matches": [match]}
 
 
+@router.get("/{match_id}")
+async def get_match(match_id: str):
+    check_match(match_id)
+    check_ready()
+    match = (await get_matches())["matches"][0]
+    now = snapshot_message(live.state, live.short_names, live.last_seq, live.status, 0, False)
+    return match | {
+        "batters": now["batters"],
+        "bowler": now["bowler"],
+        "nextPrediction": now["nextPrediction"],
+        "historyFromSeq": live.window.first_seq,  # the oldest ball /balls can still give
+        "viewers": len(hub.clients),  # on this backend. Both together come with step 5.1
+    }
+
+
 @router.get("/{match_id}/balls")
 async def get_balls(match_id: str, since: Annotated[int, Query(ge=0)] = 0):
     # READ: FastAPI takes match_id from the address, and since from after the "?". Not a
@@ -74,3 +102,54 @@ async def get_balls(match_id: str, since: Annotated[int, Query(ge=0)] = 0):
         f'"truncated": {json.dumps(truncated)}}}'  # true, not Python's True
     )
     return Response(text, media_type="application/json")
+
+
+@router.get("/{match_id}/scorecard")
+async def get_scorecard(match_id: str, loop: Positive = None):
+    check_match(match_id)
+    check_ready()
+    if live.state is None:  # before the very first ball
+        return {"loopNo": None, "finished": False, "result": None, "innings": []}
+    if loop is None or loop == live.state.loop_no:
+        return scorecard(live.state)
+    old = await service.find_loop(loop)
+    if old is None or old.scorecard is None:
+        raise no_such_loop(loop)
+    return old.scorecard  # saved once, when it ended
+
+
+@router.get("/{match_id}/graphs")
+async def get_graphs(
+    match_id: str, innings: Annotated[int | None, Query(ge=1, le=2)] = None, loop: Positive = None
+):
+    check_match(match_id)
+    check_ready()
+    if loop is None:
+        if live.state is None:
+            return {"loopNo": None, "innings": []}
+        loop = live.state.loop_no
+    row = await service.find_loop(loop)
+    if row is None:
+        raise no_such_loop(loop)
+    return await service.graphs(row, innings)
+
+
+@router.get("/{match_id}/history")
+async def get_history(
+    match_id: str, before: Positive = None, limit: Annotated[int, Query(ge=1, le=50)] = 10
+):
+    check_match(match_id)
+    return await service.history(before, limit)
+
+
+@season_router.get("/api/season")
+async def get_season(season: Positive = None):
+    check_ready()
+    now = fixture(live.state.loop_no).season_no if live.state else 1
+    if season is not None and season > now:
+        raise AppError(404, "NOT_FOUND", f"Season {season} hasn't started yet.")
+    return await service.season(season or now)
+
+
+def no_such_loop(loop: int) -> AppError:
+    return AppError(404, "NOT_FOUND", f"There is no match number {loop}.")

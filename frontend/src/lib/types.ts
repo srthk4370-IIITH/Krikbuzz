@@ -82,3 +82,77 @@ export type Leaderboard = {
   me: { rank: number; points: number } | null
   lastWinner: { name: string; points: number } | null
 }
+
+export type BatterRow = Person & {
+  runs: number
+  balls: number
+  fours: number
+  sixes: number
+  strikeRate: number
+  out: boolean
+  howOut: string
+  onStrike: boolean
+}
+
+export type BowlerRow = Person & {
+  overs: string
+  runs: number
+  wickets: number
+  economy: number
+  dots: number
+  wides: number
+  noballs: number
+}
+
+export type Scorecard = {
+  loopNo: number | null
+  finished: boolean
+  result: string | null
+  innings: {
+    number: number
+    score: Score // with the full team name
+    batting: BatterRow[]
+    yetToBat: Person[]
+    bowling: BowlerRow[]
+    extras: { wides: number; noballs: number; total: number }
+    fallOfWickets: { wicket: number; runs: number; overs: string }[]
+  }[]
+}
+
+export type Graphs = {
+  loopNo: number | null
+  innings: {
+    innings: number
+    team: string
+    manhattan: { over: number; runs: number; wickets: number }[]
+    worm: { over: number; total: number }[]
+  }[]
+}
+
+export type History = {
+  matches: {
+    loopNo: number
+    seasonNo: number
+    matchNo: number
+    result: string
+    scores: Score[]
+    endedAt: string
+  }[]
+  nextBefore: number | null
+}
+
+export type Season = {
+  seasonNo: number
+  table: {
+    team: string
+    name: string
+    played: number
+    won: number
+    lost: number
+    tied: number
+    points: number
+    netRunRate: number
+  }[]
+  topRuns: (Person & { team: string; runs: number })[]
+  topWickets: (Person & { team: string; wickets: number })[]
+}

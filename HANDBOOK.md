@@ -13,9 +13,9 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files, moderation (3.1). Basic website: scoreboard, feed, login, predictions, leaderboard |
-| **Just finished** | Step 3.4: chat, with the chat box on the website. The OpenAI key works: all 40 example messages get the right verdict, in 0.44 s (median), at most 0.83 s. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
-| **Next** | Step 3.5, `/simulate` (PRD 9.3, 9.5): decide who writes what. Then 3.6 and the AI |
-| **After that** | Saarthak's order (PRD 25): rest of the backend (3.6) → AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
+| **Just finished** | Steps 3.5 and 3.6: `/simulate`, match, scorecard, graphs, history and season, with their screens. Claude filled in the last three TODOs, at Saarthak's request. 195 unit, 87 contract and 20 website tests pass. The backend is done except for the AI. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
+| **Next** | The AI (PRD 17), step 5.1 first: agree who writes what. For polishing: the spec's endpoints must match exactly, checklist in PRD 28.3 (only `/ask` is missing) |
+| **After that** | Saarthak's order (PRD 25): AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -124,8 +124,11 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Admin login | Public, in the README. `create_admin.py` makes it with the fixed id `admin` and can be run again to repair the account | The contest asks for test logins. Whoever has the login can change its password or delete it through Google |
 | Prediction buckets | Exactly `0-5`, `6-10`, `11+` | Saarthak asked for more, up to 30+. The contest lists these three under "Required contract (our tests use it)" |
 | Sending chat | The website sends through the WebSocket, and with a POST when that is closed (PRD 16.5) | Saarthak's idea. POST must stay for the contest, and the count in Redis too: a fan can have two sockets, one to each backend |
+| `/simulate` without an answer | 503, no second try | If only the answer was lost, a second try would bowl two balls |
+| History list | Result and both scores, without the scorecards | Ten full cards would be about 80 KB; `/scorecard?loop=` gives one |
+| `viewers` in `GET /matches/demo` | Counts the fans of this backend only | The count over both backends comes with 5.1 (PRD 11.7) |
 | Chat limit in tests | Without `REDIS_URL` it counts in Python, in this process. The Redis script has its own tests, with a real Redis | The contract tests use the in-memory bus, so that a running match doesn't get their balls |
-| Basic website first | Claude wrote a plain one, for testing: `frontend/src/`. Plain look, no Google button; the token is in `sessionStorage` and lasts one hour. Missing until their API exists: chat, scorecard, graphs, Ask, admin | Saarthak's idea, 24 Dec. The look, dark mode and the Firebase package (Google, renewing the token) come with the polishing |
+| Basic website first | Claude wrote a plain one, for testing: `frontend/src/`. Plain look, no Google button; the token is in `sessionStorage` and lasts one hour. Still missing: Ask, innings summary | Saarthak's idea, 24 Dec. The look, dark mode and the Firebase package (Google, renewing the token) come with the polishing |
 | Who writes 3.3 | Claude writes the files and leaves only the core lines open | Saarthak, 24 Dec, to go faster |
 | Database away | `errors.py` turns a lost connection into 503 `MATCH_PAUSED` for every address | The guard reads `users` before the route starts, so a try in each route would not be enough |
 | Extra messages to fans | `tell_fans` in `bus.py`: never raises. For the leaderboard, later commentary | In the worker, a Redis timeout looks like "database away", and it would repeat the ball until Redis is back |
@@ -226,6 +229,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 24 Dec | Tested the basic website in a real browser, on a temporary database with a stand-in for Firebase | Signup, login, guess, points and leaderboard work; no sideways scrolling at 360 px. Live connection cut 3 times: every ball is in the feed, in order. 15 frontend tests (`npm test`). `BACKEND_URL` points Vite at another backend |
 | 24 Dec | Tested the 3.4 design filled in on a throwaway copy | 20 messages at the same moment: exactly 5 pass. In the browser, another fan sees a message after about 0.14 s. Without Redis the chat goes on |
 | 24 Dec | Wrapped up 3.4, with chat through the WebSocket | Unit, contract and website tests pass (186, 75 and 20). Tried with two fans in a browser |
+| 24 Dec | Tested the 3.5 and 3.6 design filled in on a throwaway copy, and the new screens in a browser | 194 unit and 87 contract tests pass. The laptop has little free memory: the browser tab crashed once with `npm run dev` and a match at 28 times the normal speed, not with the built website |
+| 24 Dec | Tested the OpenAI key again | Works for moderation and for `gpt-6-luna` (one line took 4.6 s). Moderation was slower than in 3.1: 0.4 to 2.2 s, and 3 of 14 went over our 2 s, so only the word list decided. Looked into it the same day: normal again, median 0.42 s, 2 of 56 over 1 s, none over 2 s. Our code and the laptop's connection are fine (OpenAI's Delhi entrance answers in 0.03 s, OpenAI's own work is 0.03 s). The extra second is lost between that entrance and the answer, so not ours to fix. Idea if it is still slow from the server: a second request after 0.7 s; no slow request came while testing it, so unproven |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.

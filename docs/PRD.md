@@ -1273,8 +1273,8 @@ A refusal is still 200 with `refused: true`. 400 (empty or over 300 characters),
 | `GET /api/matches/:id/graphs?innings=&loop=` | All | Below. Both innings if `innings` missing |
 | `GET /api/matches/:id/summary?innings=&loop=` | All | Summary text and highlights |
 | `GET /api/matches/:id/chat?before=&limit=` | All | `{ messages, nextBefore }`, newest first, limit 50 default, 100 max |
-| `GET /api/matches/:id/predictions/me` | Fan | My predictions in this loop |
-| `GET /api/matches/:id/history?before=&limit=` | All | Finished loops, newest first, with result and final scorecard |
+| `GET /api/matches/:id/predictions/me` | Fan | `{ loopNo, predictions }`: my predictions in this loop |
+| `GET /api/matches/:id/history?before=&limit=` | All | `{ matches, nextBefore }`: finished loops, newest first, with result and both scores. `before` is a `loopNo`. The full card: `/scorecard?loop=` |
 | `GET /api/season?season=` | All | Points table with NRR, top run scorers, top wicket takers. Default current |
 | `GET /api/health/live` | All | Later: 503 if no ball for 30 seconds, for an uptime monitor |
 
@@ -1526,7 +1526,7 @@ Reply with the line only.
 - calm: `Style: measured and analytical, dry humour, short sentences.`
 - loud: `Style: excited and dramatic, big energy, no more than one exclamation mark.`
 
-**After the reply:** trim; reject if empty, over 240 characters, or the number check (17.3) fails. Then save to `commentary` and publish a `commentary` message. Timeout 2 seconds; on failure the template line stays.
+**After the reply:** trim; reject if empty, over 240 characters, or the number check (17.3) fails. Then save to `commentary` and publish a `commentary` message. Timeout 4 seconds **[Agreed 24 Dec, was 2]**: a line usually takes 1.5 s, the slowest took 4.3 s, and nobody waits, because the template line is already shown. On failure the template line stays.
 
 **README must say:** AI lines are written only while someone is watching; otherwise a template built from the same ball data is used.
 
@@ -1629,12 +1629,11 @@ In a sense: we fetch facts first, then generate. But we fetch with **functions o
 | Current match state | Each backend, worker, simulator | Each ball |
 | Teams and players | Memory, every process | Startup |
 | Top 10 leaderboard | Backend memory | `leaderboard` message |
-| Season table | Backend memory, 60 second lifetime | Rebuilt on demand |
 | Website files | Cloudflare | Deploy; names contain a hash |
 | `index.html` | Cloudflare, no cache | Deploy |
 | Last scorecard | Phone's service worker | Each online visit |
 
-**Not cached:** Ask answers (the match changes every 2.5 seconds). **Not in Redis:** the scorecard (each backend already builds it; a Redis copy would be slower and could disagree).
+**Not cached:** the season table (three small queries, and only when somebody opens the page). Ask answers (the match changes every 2.5 seconds). **Not in Redis:** the scorecard (each backend already builds it; a Redis copy would be slower and could disagree).
 
 ---
 
@@ -1674,7 +1673,7 @@ Desktop (≥ 1024px): scoreboard on top; feed, scorecard and chat in three colum
 | Tab | Shows | Data |
 |---|---|---|
 | Live | Ball feed with commentary, newest first; over separators; innings summary cards | Store |
-| Scorecard | Batting and bowling tables, extras, fall of wickets; innings switch | REST, refreshed on `over_end` |
+| Scorecard | Batting and bowling tables, extras, fall of wickets; innings switch | REST, refreshed on every ball while the tab is open: it comes from the backend's memory |
 | Graphs | Manhattan, worm; wagon wheel later | REST, refreshed on `over_end` |
 | Predict | Open over, three big buttons, my picks, leaderboard | Store + REST |
 | Chat | Messages, older on scroll up, input box | Store + REST |
@@ -1979,8 +1978,8 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☑ 3.2 | Signup, login, `deps.py`, `create_admin.py` | S | 14 | Fan and admin tokens work |
 | ☑ 3.3 | Predictions: place, scoring in worker, leaderboard; `finish.py` (end of innings and match) | S | 12.3, 15 | Points appear after each over; a finished T20 has its result and scorecard saved |
 | ☑ 3.4 | Chat: rate limit, send, history | S | 16 | 6th message gets 429; abuse gets 422 |
-| ☐ 3.5 | `/simulate` with the control port | S | 9.3, 9.5 | Admin forces a wicket; a fan gets 403 |
-| ☐ 3.6 | Read endpoints: match, scorecard, graphs, history, season | B | 13.3 | Contract tests pass |
+| ☑ 3.5 | `/simulate` with the control port | S | 9.3, 9.5 | Admin forces a wicket; a fan gets 403 |
+| ☑ 3.6 | Read endpoints: match, scorecard, graphs, history, season | B | 13.3 | Contract tests pass |
 | ☐ 3.7 | Deploy; load test on the live link; measure database size | B | 7.5, 22.3 | 50 clients, all under 1 s; size noted |
 
 ### Fri 25 Dec: the app
@@ -2146,3 +2145,28 @@ Each fails alone. A backend crash doesn't stop the match; slow AI never delays a
 | Contest rules page: anything about hosting | Done 22 Dec: nothing new |
 | Redis Cloud free plan: region, monthly traffic (about 5 GB), 100 operations a second | Only if we move to Render |
 | Supabase session pooler's Pool Size | When creating it |
+
+### 28.3 Remember while polishing: the spec's endpoints, exactly [Added 24 Dec]
+
+The judges will most likely call the REST endpoints directly, with Postman or a script, and not only through our website. So these must match the spec letter for letter: method, path, field names and status codes. Details: 13.2.
+
+| Endpoint | Who | Built |
+|---|---|---|
+| `GET /api/health` | All | Yes |
+| `POST /api/auth/signup` | All | Yes |
+| `POST /api/auth/login` | All | Yes |
+| `GET /api/matches` | All | Yes |
+| `GET /api/matches/:id/balls?since=<seq>` | All | Yes |
+| `POST /api/matches/:id/predictions` | Fan | Yes |
+| `GET /api/matches/:id/leaderboard` | All | Yes |
+| `POST /api/matches/:id/chat` | Fan | Yes. Keep it, although our website sends through the WebSocket |
+| `POST /api/matches/:id/ask` | Fan | **No**, step 5.2 |
+| `POST /api/matches/:id/simulate` | Admin | Yes |
+| `WS /ws?matchId=<id>&since=<seq>` | All | Yes |
+
+Before submitting, on the **live link** (through Cloudflare, not only on the laptop):
+
+- [ ] Compare this table with the spec page once more
+- [ ] Call each one in Postman: a good request, no token, a wrong role, bad input
+- [ ] Never rename or remove one of these while polishing
+- [ ] README: list them, with the test logins and how to send the token (`Authorization: Bearer <token>`)

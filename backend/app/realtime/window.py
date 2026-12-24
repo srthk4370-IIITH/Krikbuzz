@@ -21,3 +21,8 @@ class Window:
         if since > 0 and self._balls:
             too_old = self._balls[0][0] > since + 1
         return balls, too_old
+
+    @property
+    def first_seq(self) -> int | None:
+        """The oldest ball in here. None if there is none."""
+        return self._balls[0][0] if self._balls else None
