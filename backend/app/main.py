@@ -27,6 +27,7 @@ from app.logging import request_id, setup_logging
 from app.matches.routes import router as matches_router
 from app.matches.routes import season_router
 from app.predictions.routes import router as predictions_router
+from app.realtime import viewers
 from app.realtime.listener import run_listener, watch_status
 from app.realtime.routes import router as realtime_router
 
@@ -37,7 +38,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await init_db()
     # These run next to the requests for as long as the app is up. Keep them in a variable:
     # Python may throw away a task that nothing refers to
-    tasks = [asyncio.create_task(run_listener()), asyncio.create_task(watch_status())]
+    jobs = (run_listener(), watch_status(), viewers.report())
+    tasks = [asyncio.create_task(job) for job in jobs]
 
     yield
 
@@ -46,6 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await asyncio.gather(*tasks, return_exceptions=True)
     await bus.close()
     await rate_limit.close()
+    await viewers.close()
     await simulator.aclose()
     await close_db()
 

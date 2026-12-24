@@ -50,6 +50,10 @@ async def handle(message: dict) -> None:
     """One message from Redis."""
     # Chat, commentary and the leaderboard are complete already: pass them on
     if message["type"] != "ball":
+        if message["type"] == "commentary":
+            # For fans who connect later: they get the ball from the window
+            line = {key: message[key] for key in ("text", "source", "voice")}
+            live.window.replace_commentary(message["seq"], line)
         hub.broadcast(json.dumps(message))
         return
 

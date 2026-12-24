@@ -4,7 +4,7 @@ From backend/:  uv run python -m app.run
 
   ROLE=api          the web server for fans, on port 8000
   ROLE=simulator    the match, with its small control server on port 8100
-  ROLE=worker       stats, later points and commentary
+  ROLE=worker       stats, points and commentary
   ROLE=all          everything in this one process: your laptop, or Render
 """
 

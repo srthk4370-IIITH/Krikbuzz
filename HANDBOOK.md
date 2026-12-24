@@ -8,13 +8,13 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 ## 1. Where we are
 
-**Updated:** Thu 24 Dec 2026
+**Updated:** Fri 25 Dec 2026
 
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files, moderation (3.1). Basic website: scoreboard, feed, login, predictions, leaderboard |
-| **Just finished** | Steps 3.5 and 3.6: `/simulate`, match, scorecard, graphs, history and season, with their screens. Claude filled in the last three TODOs, at Saarthak's request. 195 unit, 87 contract and 20 website tests pass. The backend is done except for the AI. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
-| **Next** | The AI (PRD 17), step 5.1 first: agree who writes what. For polishing: the spec's endpoints must match exactly, checklist in PRD 28.3 (only `/ask` is missing) |
+| **Just finished** | Step 5.1, AI commentary: `ai/commentary.py`, `ai/number_check.py`, viewer count, AI lines in the window. Saarthak wrote STEP 1 and read the rest; Claude filled in the others at his request. 236 unit and 90 contract tests pass, and a run with the real AI. **New migration `0002_longer_commentary`:** run `migrate` on every database. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
+| **Next** | Step 5.2, Ask the match (`POST /api/matches/:id/ask`, the only required endpoint missing; PRD 17.2), then 5.3, the innings summary. Agree first who writes what. For polishing: the spec's endpoints must match exactly, checklist in PRD 28.3 |
 | **After that** | Saarthak's order (PRD 25): AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
@@ -152,7 +152,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Cricket rules | Extras are only wides and no-balls; no free hits or byes; no final | Keeps the engine small |
 | Predictions | Next over only; 10, 3 or 0 points; row lock plus unique constraint | Spec |
 | Chat | 5 per 10 s; word list plus OpenAI moderation; word list alone if OpenAI is down | Spec, and chat must survive an outage |
-| Commentary | Template on every ball at once; AI line only while someone watches; 2 s limit | $2.70 AI budget |
+| Commentary | Template on every ball at once; AI line only while someone watches; 4 s limit; the AI gets batter, bowler, match and the 6 balls before (PRD 17.1). Normal ball: one sentence. Big moment: 2 or 3. Two invented commentators, Professor Googly (calm) and Bunty Dhamaka (loud) | $2.70 AI budget. More context and longer big moments are Saarthak's idea. The spec's "one line for every ball" we read as one entry per ball. Rejected: 240 letters, too short for 3 sentences |
 | Ask | Agent with read-only tools, 4 rounds, 15 s, number check; 503 if the LLM is down | Rejected TF-IDF or vector search: it can't add up runs |
 | Catch me up | Optional button | Live score always shows first |
 | Frontend | React, Vite, TypeScript, Tailwind, TanStack Query, Zustand; tin scoreboard look | Builds to static files; easy PWA |
@@ -231,6 +231,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 24 Dec | Wrapped up 3.4, with chat through the WebSocket | Unit, contract and website tests pass (186, 75 and 20). Tried with two fans in a browser |
 | 24 Dec | Tested the 3.5 and 3.6 design filled in on a throwaway copy, and the new screens in a browser | 194 unit and 87 contract tests pass. The laptop has little free memory: the browser tab crashed once with `npm run dev` and a match at 28 times the normal speed, not with the built website |
 | 24 Dec | Tested the OpenAI key again | Works for moderation and for `gpt-6-luna` (one line took 4.6 s). Moderation was slower than in 3.1: 0.4 to 2.2 s, and 3 of 14 went over our 2 s, so only the word list decided. Looked into it the same day: normal again, median 0.42 s, 2 of 56 over 1 s, none over 2 s. Our code and the laptop's connection are fine (OpenAI's Delhi entrance answers in 0.03 s, OpenAI's own work is 0.03 s). The extra second is lost between that entrance and the answer, so not ours to fix. Idea if it is still slow from the server: a second request after 0.7 s; no slow request came while testing it, so unproven |
+| 25 Dec | AI commentary with the real model, about 130 balls | 13 of 41 replies were empty until `reasoning_effort="none"`. Then none empty and no line refused in the next 75. It once called a single "a boundary": the number check can't see that, so the prompt forbids it now |
+| 25 Dec | Wrapped up 5.1 with the longer prompt, 56 balls and a full run with the real AI | First try: 3 of 25 lines refused, all for a harmless "last six balls", and it read over numbers aloud. The prompt forbids both now: 31 of 31 accepted, median 1.5 s, about 11 cents an hour. Full run: 7 lines for 7 balls, 1.1 to 2.3 s after the ball |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.

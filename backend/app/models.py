@@ -122,7 +122,7 @@ class Commentary(Model):
     id = fields.BigIntField(primary_key=True)
     match = link("Match")
     seq = fields.IntField()
-    text = fields.CharField(max_length=240)
+    text = fields.CharField(max_length=400)
     voice = fields.CharField(max_length=5)  # calm, loud
     created_at = fields.DatetimeField(auto_now_add=True)
 

@@ -54,7 +54,17 @@ class LiveMatch:
             self.last_seq = loop.first_seq - 1
             for ball, bowled_at in await self.balls_after(self.last_seq):
                 await self.add(ball, bowled_at)
+            await self._add_ai_lines()
         self.loaded = True
+
+    async def _add_ai_lines(self) -> None:
+        """The window was filled with template lines. Put the saved AI lines in."""
+        first = self.window.first_seq
+        if first is None:
+            return
+        for row in await models.Commentary.filter(match_id="demo", seq__gte=first):
+            line = {"text": row.text, "source": "ai", "voice": row.voice}
+            self.window.replace_commentary(row.seq, line)
 
     async def balls_after(self, seq: int) -> list[tuple[Ball, datetime]]:
         """Every saved ball after seq, oldest first, each with its time."""

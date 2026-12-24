@@ -4,6 +4,7 @@ A fan who lost signal gets the missed balls from here, without asking Postgres.
 READ: there is no await anywhere in this file, on purpose. hub.py explains why.
 """
 
+import json
 from collections import deque
 
 
@@ -21,6 +22,16 @@ class Window:
         if since > 0 and self._balls:
             too_old = self._balls[0][0] > since + 1
         return balls, too_old
+
+    def replace_commentary(self, seq: int, commentary: dict) -> None:
+        """Give a ball its AI line, for the fans who get it from here later."""
+        if not self._balls:
+            return
+        place = seq - self._balls[0][0]  # the numbers have no holes: 501 is 1 after 500
+        if 0 <= place < len(self._balls):  # else the ball is too old, or not here yet
+            message = json.loads(self._balls[place][1])
+            message["commentary"] = commentary
+            self._balls[place] = (seq, json.dumps(message))
 
     @property
     def first_seq(self) -> int | None:

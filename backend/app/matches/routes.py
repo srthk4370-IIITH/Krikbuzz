@@ -22,7 +22,7 @@ from app.engine.fixtures import fixture
 from app.engine.scorecard import scorecard
 from app.errors import AppError
 from app.matches import service
-from app.realtime.hub import hub
+from app.realtime import viewers
 from app.realtime.messages import score_part, snapshot_message
 from app.realtime.state import live
 
@@ -83,7 +83,7 @@ async def get_match(match_id: str):
         "bowler": now["bowler"],
         "nextPrediction": now["nextPrediction"],
         "historyFromSeq": live.window.first_seq,  # the oldest ball /balls can still give
-        "viewers": len(hub.clients),  # on this backend. Both together come with step 5.1
+        "viewers": await viewers.total(),  # over both backends
     }
 
 
