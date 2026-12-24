@@ -13,9 +13,9 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | | |
 |---|---|
 | **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files, moderation (3.1). Basic website: scoreboard, feed, login, predictions, leaderboard |
-| **Just finished** | Steps 3.2 (accounts, tried with the real Firebase) and 3.3 (predictions). The 40 real moderation messages need `OPENAI_API_KEY`. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
-| **Next** | Step 3.4, chat (PRD 16): rate limit, send, history. Decide first who writes what. Then 3.5, 3.6, the AI (needs `OPENAI_API_KEY`), and the missing screens. Saarthak hopes to finish on 25 Dec |
-| **After that** | Saarthak's order (PRD 25): rest of the backend (3.5, 3.6) → AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
+| **Just finished** | Step 3.4: chat, with the chat box on the website. The OpenAI key works: all 40 example messages get the right verdict, in 0.44 s (median), at most 0.83 s. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
+| **Next** | Step 3.5, `/simulate` (PRD 9.3, 9.5): decide who writes what. Then 3.6 and the AI |
+| **After that** | Saarthak's order (PRD 25): rest of the backend (3.6) → AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
 | **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
@@ -123,6 +123,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Signup limit | Not tested (Firebase: 100 new accounts per hour per IP) | Saarthak, 24 Dec: testers won't create that many |
 | Admin login | Public, in the README. `create_admin.py` makes it with the fixed id `admin` and can be run again to repair the account | The contest asks for test logins. Whoever has the login can change its password or delete it through Google |
 | Prediction buckets | Exactly `0-5`, `6-10`, `11+` | Saarthak asked for more, up to 30+. The contest lists these three under "Required contract (our tests use it)" |
+| Sending chat | The website sends through the WebSocket, and with a POST when that is closed (PRD 16.5) | Saarthak's idea. POST must stay for the contest, and the count in Redis too: a fan can have two sockets, one to each backend |
+| Chat limit in tests | Without `REDIS_URL` it counts in Python, in this process. The Redis script has its own tests, with a real Redis | The contract tests use the in-memory bus, so that a running match doesn't get their balls |
 | Basic website first | Claude wrote a plain one, for testing: `frontend/src/`. Plain look, no Google button; the token is in `sessionStorage` and lasts one hour. Missing until their API exists: chat, scorecard, graphs, Ask, admin | Saarthak's idea, 24 Dec. The look, dark mode and the Firebase package (Google, renewing the token) come with the polishing |
 | Who writes 3.3 | Claude writes the files and leaves only the core lines open | Saarthak, 24 Dec, to go faster |
 | Database away | `errors.py` turns a lost connection into 503 `MATCH_PAUSED` for every address | The guard reads `users` before the route starts, so a try in each route would not be enough |
@@ -222,6 +224,8 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 24 Dec | Wrapped up 3.3 | 172 unit and 50 contract tests pass on the real files |
 | 24 Dec | Saarthak ran everything on the laptop and tried accounts in Postman | Signup and admin login work with the real Firebase; login blocks the server for 0.16 s at most, the first time only. Balls 57 to 59 were 6 to 8 s apart: the laptop or WSL stalled for about 20 s, cause not found, and it was not during a login. 171 balls saved, none missing, stats correct |
 | 24 Dec | Tested the basic website in a real browser, on a temporary database with a stand-in for Firebase | Signup, login, guess, points and leaderboard work; no sideways scrolling at 360 px. Live connection cut 3 times: every ball is in the feed, in order. 15 frontend tests (`npm test`). `BACKEND_URL` points Vite at another backend |
+| 24 Dec | Tested the 3.4 design filled in on a throwaway copy | 20 messages at the same moment: exactly 5 pass. In the browser, another fan sees a message after about 0.14 s. Without Redis the chat goes on |
+| 24 Dec | Wrapped up 3.4, with chat through the WebSocket | Unit, contract and website tests pass (186, 75 and 20). Tried with two fans in a browser |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.

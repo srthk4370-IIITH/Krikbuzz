@@ -5,6 +5,7 @@ send at any time. That is how a ball reaches a phone without the phone asking.
 """
 
 import asyncio
+import json
 
 from fastapi import (
     APIRouter,
@@ -14,6 +15,7 @@ from fastapi import (
     status,
 )
 
+from app.chat.socket import answer
 from app.realtime.hub import Client, hub
 from app.realtime.messages import heartbeat_text
 from app.realtime.state import live
@@ -39,13 +41,13 @@ async def ws(socket: WebSocket) -> None:
 
     # READ: three things run at the same time for this fan:
     #   send_all         sends them everything in their queue
-    #   wait_for_close   ends when they leave. send_all alone would only notice at the next
-    #                    message, when sending fails
+    #   receive_all      handles their chat messages, and ends when they leave. send_all alone
+    #                    would only notice that at the next message, when sending fails
     #   too_slow.wait()  ends when broadcast finds their queue full
     # Whichever ends first, this fan is finished, so we stop the other two
     tasks = [
         asyncio.create_task(send_all(socket, client)),
-        asyncio.create_task(wait_for_close(socket)),
+        asyncio.create_task(receive_all(socket, client)),
         asyncio.create_task(client.too_slow.wait()),
     ]
     try:
@@ -98,12 +100,22 @@ async def send_all(socket: WebSocket, client: Client) -> None:
         await socket.send_text(text)
 
 
-async def wait_for_close(socket: WebSocket) -> None:
-    """Ends when the fan leaves."""
-    # READ: complete. Fans never send us anything here, but reading is how we find out that
-    # the connection is closed: receive_text then raises WebSocketDisconnect
+async def receive_all(socket: WebSocket, client: Client) -> None:
+    """Handle the fan's chat messages. Ends when the fan leaves."""
+    # READ: the only thing fans send here is chat. Reading is also how we find out that the
+    # connection is closed: receive_text then raises WebSocketDisconnect.
+    #
+    # One message at a time: the next one is only read when this one is done. So a fan who sends
+    # a thousand at once waits for themselves, and nobody else notices.
+    #
+    # The answer goes into the fan's own letterbox, because only send_all may write to the
+    # socket. Everyone else gets the message through Redis, like every live message
     try:
         while True:
-            await socket.receive_text()
+            reply = await answer(await socket.receive_text())
+            client.queue.put_nowait(json.dumps(reply))
     except WebSocketDisconnect:
+        return
+    except (asyncio.QueueFull, KeyError):
+        # Their letterbox is full, or they sent bytes in place of text: hang up. They reconnect
         return

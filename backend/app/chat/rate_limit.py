@@ -1,0 +1,103 @@
+"""At most 5 chat messages in any 10 seconds, per fan. PRD 16.2.
+
+The finished file is used like this, in service.py:
+
+    wait = await seconds_to_wait("rohan")       0: he may send it. 2: he has to wait 2 seconds
+
+We remember WHEN each fan sent their last messages, in milliseconds. Rohan's list:
+
+    [1000, 3000, 4000, 6000, 8000]              five messages
+
+    now 9000     drop everything from 10 seconds ago or older: nothing. Still five: refused.
+                 The oldest is from 1000 and drops out at 11000, so he waits 2000 ms
+    now 11000    1000 is exactly 10 seconds ago: dropped. Four are left, so he may send,
+                 and the list becomes [3000, 4000, 6000, 8000, 11000]
+
+The logic is here twice:
+    count_in_memory   in Python, with a normal list. Used in tests, when there is no Redis
+    count_in_redis    the same steps for Redis. We have two backends, and they must share one
+                      list. Otherwise a fan gets 5 messages from each
+"""
+
+import asyncio
+import logging
+import math
+import time
+from secrets import token_hex
+
+from redis import asyncio as redis
+from redis.exceptions import RedisError
+
+from app.config import settings
+
+log = logging.getLogger(__name__)
+
+LIMIT = 5  # messages
+WINDOW = 10_000  # in this many milliseconds
+
+client = redis.from_url(settings.redis_url) if settings.redis_url else None
+sent: dict[str, list[int]] = {}  # only for count_in_memory: {"rohan": [1000, 3000, 4000]}
+
+
+def count_in_memory(user_id: str, now: int) -> int:
+    """0 if this message may be sent, else the milliseconds to wait."""
+    times = [t for t in sent.get(user_id, []) if t > now - WINDOW]
+    sent[user_id] = times
+    if len(times) >= LIMIT:
+        return times[0] + WINDOW - now  # until the oldest one drops out
+    # Only now: if refused messages counted too, a fan who keeps clicking would never get in again
+    times.append(now)
+    return 0
+
+
+# Why not simply ask Redis three questions from Python: "how many?", then "add one"? Rohan clicks
+# twice, and the clicks go to backend 1 and backend 2. Both ask "how many?", both hear 4, and
+# both add one: 6 messages. Redis runs a script in one go, and nobody else gets in between.
+#
+# The language is Lua. The list is a "sorted set": members with a number each, always sorted by the
+# number. Our number is the time, and the member a unique text, because a set keeps equal ones
+# only once. PEXPIRE: Redis forgets a fan who hasn't written anything for 10 seconds
+SCRIPT = """
+local key = KEYS[1]
+local now, window, limit, member = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3]), ARGV[4]
+
+redis.call('ZREMRANGEBYSCORE', key, 0, now - window)
+if redis.call('ZCARD', key) >= limit then
+  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')[2]
+  return oldest + window - now
+end
+redis.call('ZADD', key, now, member)
+redis.call('PEXPIRE', key, window)
+return 0
+"""
+
+
+async def count_in_redis(user_id: str, now: int) -> int:
+    """The same as count_in_memory, but both backends share the count."""
+    # Two messages in the same millisecond need different members, so we add
+    # some random letters: "1766534400000-9f3a21bc"
+    member = f"{now}-{token_hex(4)}"
+    return await client.eval(SCRIPT, 1, f"rl:chat:{user_id}", now, WINDOW, LIMIT, member)
+
+
+async def seconds_to_wait(user_id: str) -> int:
+    """0 if this fan may send a message now. Counts the message, too."""
+    now = int(time.time() * 1000)
+    if client is None:
+        wait = count_in_memory(user_id, now)
+    else:
+        # Without Redis nobody is refused. A chat that stops because the counter is
+        # gone would be worse than a chat with a few messages too many
+        try:
+            async with asyncio.timeout(1):
+                wait = await count_in_redis(user_id, now)
+        except (RedisError, OSError, TimeoutError) as error:
+            log.warning("No rate limit, Redis is away", extra={"why": repr(error)})
+            return 0
+    return math.ceil(wait / 1000)  # rounded up: 1.2 seconds is "wait 2"
+
+
+async def close() -> None:
+    """Call once when the process stops."""
+    if client is not None:
+        await client.aclose()

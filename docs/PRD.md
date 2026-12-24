@@ -1440,19 +1440,18 @@ Rate limit **before** moderation, so spam never costs AI calls. Blocked messages
 Sliding window, one sorted set per fan, as **one Lua script** so two messages at once can't both pass:
 
 ```lua
--- KEYS[1] = rl:chat:<uid>; ARGV = now_ms, window_ms, limit, member
-redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, ARGV[1] - ARGV[2])
-local count = redis.call('ZCARD', KEYS[1])
-if count >= tonumber(ARGV[3]) then
-  local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')[2]
-  return {0, oldest + ARGV[2] - ARGV[1]}          -- refused, ms until allowed
+-- in Python: client.eval(SCRIPT, 1, "rl:chat:<uid>", now_ms, window_ms, limit, member)
+redis.call('ZREMRANGEBYSCORE', key, 0, now - window)
+if redis.call('ZCARD', key) >= limit then
+  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')[2]
+  return oldest + window - now        -- refused: ms to wait
 end
-redis.call('ZADD', KEYS[1], ARGV[1], ARGV[4])
-redis.call('PEXPIRE', KEYS[1], ARGV[2])
-return {1, 0}
+redis.call('ZADD', key, now, member)
+redis.call('PEXPIRE', key, window)
+return 0                              -- allowed
 ```
 
-`member` must be unique (time plus a random suffix). `Retry-After` = ms ÷ 1000, rounded up. With Redis down: allow, and log.
+`member` must be unique (time plus a random suffix). `Retry-After` = ms ÷ 1000, rounded up. With Redis down: allow, and log. Without `REDIS_URL` (tests), the same logic in Python.
 
 ### 16.3 Moderation (`moderation.py`)
 
@@ -1474,6 +1473,23 @@ Returns `Verdict(allowed: bool, checked_by: str)`. Used for messages and names.
 ### 16.4 Display
 
 React escapes text: keep chat as plain text and never use `dangerouslySetInnerHTML`.
+
+### 16.5 Sending through the WebSocket [Agreed 24 Dec]
+
+The website sends chat through its open socket. `POST /chat` stays: the contest's tests use it, and the website falls back to it when the socket is closed. Both call the same `service.send`, so the checks and the shared limit in Redis are the same.
+
+```json
+// fan → server. ref: a number the website picks, to recognise the answer
+{ "type": "chat", "ref": 1, "token": "<Firebase ID token>", "text": "What a shot!" }
+// server → only this fan
+{ "type": "chat_sent", "ref": 1, "message": { "id": 991, "user": "Asha", "text": "...", "at": "..." } }
+{ "type": "chat_error", "ref": 1, "status": 429, "code": "TOO_FAST", "message": "..." }
+```
+
+- The token comes with every message, never in the address: the socket is opened without a login, and tokens change every hour.
+- Everyone else gets the message as before, through Redis.
+- Order on the website: connect the socket first, then `GET /chat` for the last 50, and keep each `id` once. The other way round, a message written in between would be lost.
+- POST only if the socket is surely closed. If it breaks after sending, the fan is asked to look: a second try could post the message twice.
 
 ---
 
@@ -1962,7 +1978,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☑ 3.1 | Firebase project (and one for dev); `moderation.py`, needed for names at signup | S | 6.1, 16.3 | Clean and abusive examples get the right verdict |
 | ☑ 3.2 | Signup, login, `deps.py`, `create_admin.py` | S | 14 | Fan and admin tokens work |
 | ☑ 3.3 | Predictions: place, scoring in worker, leaderboard; `finish.py` (end of innings and match) | S | 12.3, 15 | Points appear after each over; a finished T20 has its result and scorecard saved |
-| ☐ 3.4 | Chat: rate limit, send, history | S | 16 | 6th message gets 429; abuse gets 422 |
+| ☑ 3.4 | Chat: rate limit, send, history | S | 16 | 6th message gets 429; abuse gets 422 |
 | ☐ 3.5 | `/simulate` with the control port | S | 9.3, 9.5 | Admin forces a wicket; a fan gets 403 |
 | ☐ 3.6 | Read endpoints: match, scorecard, graphs, history, season | B | 13.3 | Contract tests pass |
 | ☐ 3.7 | Deploy; load test on the live link; measure database size | B | 7.5, 22.3 | 50 clients, all under 1 s; size noted |

@@ -18,7 +18,7 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
-    # A Postgres next to the job, for the contract tests. The same as on your laptop.
+    # Postgres and Redis next to the job, for the contract tests. The same as on your laptop.
     # The health check makes GitHub wait until it is ready
     services:
       postgres:
@@ -28,6 +28,12 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 2s
+          --health-timeout 5s --health-retries 15
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s
           --health-timeout 5s --health-retries 15
     defaults:
       run:

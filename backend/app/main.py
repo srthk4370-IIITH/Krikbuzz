@@ -16,6 +16,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.routes import router as auth_router
 from app.bus import bus
+from app.chat import rate_limit
+from app.chat.routes import router as chat_router
 from app.db import close_db, init_db
 from app.errors import add_error_handlers, crash_response
 from app.ingest.routes import router as ingest_router
@@ -40,12 +42,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
     await bus.close()
+    await rate_limit.close()
     await close_db()
 
 
 app = FastAPI(title="Krikbuzz Live", lifespan=lifespan)
 add_error_handlers(app)
 app.include_router(auth_router)
+app.include_router(chat_router)
 app.include_router(ingest_router)
 app.include_router(matches_router)
 app.include_router(predictions_router)

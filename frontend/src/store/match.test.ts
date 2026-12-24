@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Ball, Snapshot } from '../lib/types'
-import { afterMessage, EMPTY, type MatchState, openOverAfter } from './match'
+import { afterMessage, EMPTY, type MatchState, mergeChat, openOverAfter } from './match'
 
 const someone = { id: 1, name: 'A. Rawat' }
 const score = (runs: number) => ({
@@ -57,6 +57,12 @@ describe('balls', () => {
     expect(state.lastSeq).toBe(3)
     expect(state.balls).toEqual([])
   })
+})
+
+test('chat: oldest first, and each message once', () => {
+  const message = (id: number) => ({ id, user: 'Asha', text: 'Six!', at: '' })
+  const chat = mergeChat([message(5)], [message(7), message(6), message(5)])
+  expect(chat.map(({ id }) => id)).toEqual([5, 6, 7])
 })
 
 test.each([

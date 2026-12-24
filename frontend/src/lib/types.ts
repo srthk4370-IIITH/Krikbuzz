@@ -48,13 +48,22 @@ export type Snapshot = {
   nextPrediction: OpenOver | null
 }
 
-// Not listed here, and ignored for now: chat, commentary, innings_summary
+export type ChatMessage = { id: number; user: string; text: string; at: string }
+
+// The answer to a message we sent. ref is the number we gave it
+export type ChatReply =
+  | { type: 'chat_sent'; ref: number; message: ChatMessage }
+  | { type: 'chat_error'; ref: number | null; status: number; code: string; message: string }
+
+// Not listed here, and ignored for now: commentary, innings_summary, chat_deleted
 export type Message =
   | Snapshot
   | Ball
   | { type: 'status'; status: MatchStatus }
   | { type: 'heartbeat'; latestSeq: number }
   | { type: 'leaderboard'; loopNo: number; over: number }
+  | ({ type: 'chat' } & ChatMessage)
+  | ChatReply
 
 export type User = { id: string; email: string; name: string; role: 'fan' | 'admin' }
 

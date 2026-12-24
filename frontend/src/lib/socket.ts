@@ -8,6 +8,15 @@ import type { Message } from './types'
 //   - 10 seconds of silence means the connection is dead, even if the browser says it is open.
 //     A paused match still sends a heartbeat every 4 seconds
 
+let current: WebSocket | null = null // the socket that is in use
+
+/** Send something to the server. False if there is no open connection: then nothing was sent. */
+export function sendToServer(message: object): boolean {
+  if (current?.readyState !== WebSocket.OPEN) return false
+  current.send(JSON.stringify(message))
+  return true
+}
+
 const SILENCE = 10_000
 const LONGEST_WAIT = 15_000
 
@@ -30,6 +39,7 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
     const protocol = location.protocol === 'https:' ? 'wss' : 'ws'
     const query = since === null ? '' : `&since=${since}`
     socket = new WebSocket(`${protocol}://${location.host}/ws?matchId=demo${query}`)
+    current = socket
     socket.onmessage = receive
     socket.onclose = lost
     listenForSilence()
@@ -70,6 +80,7 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
     socket.onmessage = null
     socket.onclose = null
     socket.close()
+    if (current === socket) current = null
     socket = null
   }
 
