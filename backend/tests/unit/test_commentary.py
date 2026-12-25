@@ -20,6 +20,7 @@ from app.ai.number_check import numbers_in, unknown_numbers
 from app.engine.bowl import bowl
 from app.engine.rules import apply_ball, start_innings
 from app.realtime import listener, viewers
+from app.realtime.hub import Client
 from app.realtime.window import Window
 from scripts.play_match import load_state
 
@@ -318,5 +319,5 @@ def test_listener_puts_the_line_in_the_window_and_passes_it_on(monkeypatch):
 
 def test_viewers_without_redis(monkeypatch):
     monkeypatch.setattr(viewers, "client", None)
-    monkeypatch.setattr(viewers.hub, "clients", {"asha", "rohan"})
+    monkeypatch.setattr(viewers.hub, "clients", {Client(), Client(), Client(active=False)})
     assert asyncio.run(viewers.total()) == 2

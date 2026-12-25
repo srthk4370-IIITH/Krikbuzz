@@ -10,6 +10,7 @@ import pytest
 from redis import asyncio as redis
 
 from app.realtime import viewers
+from app.realtime.hub import Client
 
 # Database 9 of Redis: a match you are running at the same time uses number 0
 SERVER = os.environ.get("TEST_REDIS", "redis://127.0.0.1:6379") + "/9"
@@ -43,7 +44,7 @@ def test_total_adds_up_both_backends():
 
 
 def test_a_backend_reports_its_fans_and_is_forgotten_later(monkeypatch):
-    monkeypatch.setattr(viewers.hub, "clients", {"asha", "rohan"})
+    monkeypatch.setattr(viewers.hub, "clients", {Client(), Client(), Client(active=False)})
     monkeypatch.setattr(viewers.settings, "backend_id", "api1")
 
     async def test():
@@ -57,7 +58,7 @@ def test_a_backend_reports_its_fans_and_is_forgotten_later(monkeypatch):
 
 
 def test_without_redis_it_counts_its_own_fans(monkeypatch):
-    monkeypatch.setattr(viewers.hub, "clients", {"asha"})
+    monkeypatch.setattr(viewers.hub, "clients", {Client()})
 
     async def run():
         # Nobody listens on port 1

@@ -3,7 +3,11 @@ import { connect } from './socket'
 
 /** A WebSocket we control. */
 class FakeSocket {
+  static OPEN = 1
   static all: FakeSocket[] = []
+  readyState = 0
+  sent: string[] = [] // what the website sent to the server
+  onopen: (() => void) | null = null
   onmessage: ((event: { data: string }) => void) | null = null
   onclose: (() => void) | null = null
   url: string
@@ -15,7 +19,15 @@ class FakeSocket {
   close() {
     this.closed = true
   }
-  send(message: object) {
+  send(text: string) {
+    this.sent.push(text)
+  }
+  open() {
+    this.readyState = FakeSocket.OPEN
+    this.onopen?.()
+  }
+  /** A message from the server. */
+  receive(message: object) {
     this.onmessage?.({ data: JSON.stringify(message) })
   }
 }
@@ -63,7 +75,7 @@ test('waits longer each time, at most 15 seconds, and starts again after a good 
     vi.advanceTimersByTime(1)
     expect(FakeSocket.all).toHaveLength(count + 1)
   }
-  newest().send({ type: 'status', status: 'live' })
+  newest().receive({ type: 'status', status: 'live' })
   const count = FakeSocket.all.length
   newest().onclose!()
   vi.advanceTimersByTime(1000)
@@ -71,7 +83,7 @@ test('waits longer each time, at most 15 seconds, and starts again after a good 
 })
 
 test('10 seconds of silence means the connection is dead', () => {
-  newest().send({ type: 'heartbeat', latestSeq: 0 })
+  newest().receive({ type: 'heartbeat', latestSeq: 0 })
   vi.advanceTimersByTime(9_999)
   expect(newest().closed).toBe(false)
   vi.advanceTimersByTime(1)
@@ -80,9 +92,9 @@ test('10 seconds of silence means the connection is dead', () => {
 
 test('a heartbeat that is ahead of us makes us ask for the missing balls', () => {
   seq = 812
-  newest().send({ type: 'heartbeat', latestSeq: 812 })
+  newest().receive({ type: 'heartbeat', latestSeq: 812 })
   expect(FakeSocket.all).toHaveLength(1)
-  newest().send({ type: 'heartbeat', latestSeq: 813 })
+  newest().receive({ type: 'heartbeat', latestSeq: 813 })
   expect(newest().url).toContain('since=812')
 })
 
@@ -96,4 +108,22 @@ test('after stop, nothing happens any more', () => {
   stop()
   vi.advanceTimersByTime(60_000)
   expect(FakeSocket.all).toHaveLength(1)
+})
+
+function show(state: 'visible' | 'hidden') {
+  Object.assign(document, { visibilityState: state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+test('a hidden tab is reported, also after a new connection', () => {
+  newest().open()
+  expect(newest().sent).toEqual([]) // a new connection counts as watching anyway
+  show('hidden')
+  expect(newest().sent).toEqual(['{"type":"watching","on":false}'])
+  newest().onclose!()
+  vi.advanceTimersByTime(1000)
+  newest().open()
+  expect(newest().sent).toEqual(['{"type":"watching","on":false}'])
+  show('visible')
+  expect(newest().sent.at(-1)).toBe('{"type":"watching","on":true}')
 })

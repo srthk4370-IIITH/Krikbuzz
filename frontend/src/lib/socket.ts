@@ -1,4 +1,5 @@
 import type { Message } from './types'
+import { isVisible, watchFan } from './watching'
 
 // The live connection, with the rules of PRD 11.6:
 //
@@ -7,6 +8,7 @@ import type { Message } from './types'
 //   - it tells the server the last ball we have (since=812), and the server sends the ones after it
 //   - 10 seconds of silence means the connection is dead, even if the browser says it is open.
 //     A paused match still sends a heartbeat every 4 seconds
+//   - it tells the server when nobody looks at the page (watching.ts), so the AI can rest
 
 let current: WebSocket | null = null // the socket that is in use
 
@@ -32,6 +34,7 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
   let failures = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let silenceTimer: ReturnType<typeof setTimeout> | undefined
+  let watching = isVisible()
 
   function open() {
     clearTimeout(retryTimer)
@@ -40,6 +43,10 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
     const query = since === null ? '' : `&since=${since}`
     socket = new WebSocket(`${protocol}://${location.host}/ws?matchId=demo${query}`)
     current = socket
+    // For the server, a new connection is a fan who watches. Tell it if that's wrong
+    socket.onopen = () => {
+      if (!watching) reportWatching()
+    }
     socket.onmessage = receive
     socket.onclose = lost
     listenForSilence()
@@ -57,6 +64,10 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
     } catch (error) {
       console.error('A message failed', error) // one bad message must not end the connection
     }
+  }
+
+  function reportWatching() {
+    sendToServer({ type: 'watching', on: watching })
   }
 
   function listenForSilence() {
@@ -77,6 +88,7 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
     clearTimeout(retryTimer)
     clearTimeout(silenceTimer)
     if (!socket) return
+    socket.onopen = null
     socket.onmessage = null
     socket.onclose = null
     socket.close()
@@ -96,9 +108,14 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
 
   window.addEventListener('online', wakeUp)
   document.addEventListener('visibilitychange', wakeUp)
+  const stopWatching = watchFan((now) => {
+    watching = now
+    reportWatching()
+  })
   open()
 
   return () => {
+    stopWatching()
     window.removeEventListener('online', wakeUp)
     document.removeEventListener('visibilitychange', wakeUp)
     drop()

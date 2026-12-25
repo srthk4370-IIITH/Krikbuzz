@@ -100,10 +100,24 @@ async def send_all(socket: WebSocket, client: Client) -> None:
         await socket.send_text(text)
 
 
+def read_watching(text: str) -> bool | None:
+    """True or False if this is {"type": "watching", "on": ...}. None if it is anything else."""
+    if len(text) > 100:  # a chat message, with its long token. No need to read it twice
+        return None
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or data.get("type") != "watching":
+        return None
+    on = data.get("on")
+    return on if isinstance(on, bool) else None
+
+
 async def receive_all(socket: WebSocket, client: Client) -> None:
-    """Handle the fan's chat messages. Ends when the fan leaves."""
-    # READ: the only thing fans send here is chat. Reading is also how we find out that the
-    # connection is closed: receive_text then raises WebSocketDisconnect.
+    """Handle what the fan sends: chat, and "nobody is looking". Ends when the fan leaves."""
+    # READ: reading is also how we find out that the connection is closed: receive_text then
+    # raises WebSocketDisconnect.
     #
     # One message at a time: the next one is only read when this one is done. So a fan who sends
     # a thousand at once waits for themselves, and nobody else notices.
@@ -112,7 +126,12 @@ async def receive_all(socket: WebSocket, client: Client) -> None:
     # socket. Everyone else gets the message through Redis, like every live message
     try:
         while True:
-            reply = await answer(await socket.receive_text())
+            text = await socket.receive_text()
+            on = read_watching(text)
+            if on is not None:  # not "if on": False is the news that they look away
+                client.active = on
+                continue
+            reply = await answer(text)
             client.queue.put_nowait(json.dumps(reply))
     except WebSocketDisconnect:
         return

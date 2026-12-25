@@ -1116,12 +1116,14 @@ The **only** place message JSON is built, so REST and socket balls always match.
 
 Each backend writes `SET viewers:<backend id> <count> EX 10` every 3 seconds. The worker adds them up for "is anyone watching?".
 
+**Only active fans count [Agreed 25 Dec].** The website sends `{ "type": "watching", "on": false }` through its socket when its tab is hidden or nobody has touched it for 10 minutes, and `true` when the fan is back. There is no answer. A new connection counts as active until it says otherwise. The page shows the same number.
+
 ### 11.8 Redis keys
 
 | Key | Type | Purpose |
 |---|---|---|
 | `match:demo` | channel | Everything for fans, in order |
-| `viewers:<backend id>` | string, 10 s expiry | Connected fans per backend |
+| `viewers:<backend id>` | string, 10 s expiry | Active fans per backend |
 | `rl:chat:<uid>` | sorted set | Chat rate limit |
 
 `bus.py` has an in-memory version with the same interface, used when `REDIS_URL` is empty.

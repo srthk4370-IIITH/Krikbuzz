@@ -9,6 +9,8 @@ writes its own count into Redis every 3 seconds:
 
     await total()           23
 
+A fan with a hidden or forgotten tab doesn't count: hub.watching().
+
 If api2 crashes, nobody has to clean up: its line is gone after 10 seconds.
 """
 
@@ -34,7 +36,7 @@ async def report() -> None:
     while client is not None:
         try:
             async with asyncio.timeout(1):
-                await client.set(f"viewers:{settings.backend_id}", len(hub.clients), ex=KEEP)
+                await client.set(f"viewers:{settings.backend_id}", hub.watching(), ex=KEEP)
         except (RedisError, OSError, TimeoutError) as error:
             log.warning("Viewers not reported", extra={"why": repr(error)})
         await asyncio.sleep(EVERY)
@@ -43,14 +45,14 @@ async def report() -> None:
 async def total() -> int:
     """All fans of all backends. Never raises: without Redis it is this process's own fans."""
     if client is None:
-        return len(hub.clients)
+        return hub.watching()
     try:
         async with asyncio.timeout(1):
             keys = [key async for key in client.scan_iter(match="viewers:*")]
             counts = await client.mget(keys) if keys else []
     except (RedisError, OSError, TimeoutError) as error:
         log.warning("Viewers not counted", extra={"why": repr(error)})
-        return len(hub.clients)
+        return hub.watching()
     # A key can disappear between the two questions. Then its count is None
     return sum(int(count) for count in counts if count is not None)
 

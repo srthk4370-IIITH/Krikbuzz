@@ -21,6 +21,9 @@ class Client:
     )
     # Set when their letterbox is full. The /ws route sees it and hangs up
     too_slow: asyncio.Event = field(default_factory=asyncio.Event)
+    # False while their tab is hidden, or nobody has touched it for 10 minutes. The website tells
+    # us. It starts as True, so a program that never says anything counts as a fan who watches
+    active: bool = True
 
 
 class Hub:
@@ -52,6 +55,10 @@ class Hub:
 
     def disconnect(self, client: Client) -> None:
         self.clients.discard(client)  # no error if they are already gone
+
+    def watching(self) -> int:
+        """How many fans really look at the page. The AI only works for them."""
+        return sum(client.active for client in self.clients)
 
 
 hub = Hub()

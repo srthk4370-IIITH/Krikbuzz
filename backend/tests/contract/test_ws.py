@@ -1,6 +1,7 @@
 """The WebSocket. PRD 11.3 and 11.5."""
 
 import json
+import time
 
 import pytest
 from websockets.exceptions import InvalidStatus
@@ -36,3 +37,21 @@ def test_a_returning_fan_gets_every_missed_ball_in_order(address, game):
 def test_a_bad_address_is_refused(address, game, query):
     with pytest.raises(InvalidStatus), connect(f"ws://{address}/ws?{query}"):
         pass
+
+
+def test_a_fan_who_looks_away_is_not_counted(address, api, game):
+    def viewers() -> int:
+        return api.get("/api/matches/demo").json()["viewers"]
+
+    with connect(f"ws://{address}/ws?matchId=demo") as socket:
+        assert read(socket)["type"] == "snapshot"
+        before = viewers()
+        for on, count in ((False, before - 1), (True, before)):
+            socket.send(json.dumps({"type": "watching", "on": on}))
+            for _ in range(50):
+                if viewers() == count:
+                    break
+                time.sleep(0.05)
+            assert viewers() == count
+        game.bowl()  # and they still get every ball
+        assert read(socket)["type"] == "ball"
