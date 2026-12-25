@@ -5,11 +5,10 @@ import { scoreText } from '../lib/stats'
 import type { Ball, Summary } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
+import { COMMENTATORS } from './OnAir'
 import Story from './Story'
 import SummaryCard, { useSummaries } from './SummaryCard'
 
-// The two who write our commentary: backend/app/ai/commentary.py
-const COMMENTATORS = { calm: 'Professor Googly', loud: 'Bunty Dhamaka' }
 const PAGE = 40
 
 export default function Feed() {
@@ -23,24 +22,35 @@ export default function Feed() {
   const aiIsOn = balls.slice(0, 10).some((ball) => ball.commentary.source === 'ai')
 
   const summaries = useSummaries(balls)
-  const newest = summaries[0]
 
   if (balls.length === 0) return <Empty>The first ball is on its way.</Empty>
   return (
     <>
-      {/* The newest stays on top, or nobody would find it after 40 more balls */}
-      {newest && <SummaryCard {...newest} onOpen={() => setStory(newest)} />}
+      {/* One line for the newest story, or nobody would find it after 40 more balls */}
+      {summaries[0] && (
+        <button
+          onClick={() => setStory(summaries[0])}
+          className="press ai-line mb-1 flex min-h-11 w-full items-center gap-3 rounded-xl bg-fill px-3.5 text-left text-sm font-medium hover:bg-fill-strong"
+        >
+          <svg viewBox="0 0 10 12" className="size-3 fill-current" aria-hidden>
+            <path d="M0 0l10 6-10 6z" />
+          </svg>
+          Watch the story of {summaries[0].ball.score.battingTeam}'s innings
+        </button>
+      )}
       <ol>
         {balls.slice(0, count).map((ball, place) => (
-          <li key={ball.seq} className={ball.seq > liveSince ? 'animate-arrive' : ''}>
+          <li key={ball.seq} className={ball.seq > liveSince ? 'feed-new' : ''}>
+            <div>
             <Headline ball={ball} />
-            {summaries.slice(1).map(
+            {summaries.map(
               (one) =>
                 one.ball.seq === ball.seq && (
                   <SummaryCard key="story" {...one} onOpen={() => setStory(one)} />
                 ),
             )}
             <Row ball={ball} waiting={aiIsOn && place < 3 && ball.seq > liveSince} />
+            </div>
           </li>
         ))}
       </ol>

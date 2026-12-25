@@ -1657,34 +1657,43 @@ Almost black, with one living thing in the middle: the cricket ground, drawn in 
 
 | Path | Page | Notes |
 |---|---|---|
-| `/` | Home | Live match card, points table, recent results |
-| `/match/demo` | Match | Main screen |
-| `/match/demo/history/:loopNo` | Old scorecard | From `/history` |
-| `/login`, `/signup` | Auth | `?next=` returns the fan to where they were |
-| `/admin` | Admin | Hidden unless admin; **the server still checks** |
+| `/`, `/match/demo` | Live | Main screen |
+| `/match/demo/scorecard`, `/match/demo/graphs`, `/season` | The same page | The ground flies into the corner, the details open over the left and the middle |
+| `/match/demo/fans` | Phone only | Guess, best guessers, chat. A big screen always has them on the right |
+| `/match/demo/history/:loopNo` | Old match | From the season |
+| `/player/:id` | Player | From every name |
+| `/login`, `/signup` | Auth | |
 
-### 19.3 Match screen
+Admin is part of the fans panel, for admins only; **the server still checks**.
 
-From 1024 px, everything on one screen without scrolling:
+### 19.3 Match screen [Rebuilt 26 Dec]
+
+**Every place answers one question.** One menu, no tabs.
 
 ```
-┌ Krikbuzz  Live | Season                              Log in ┐
-│ ┌Live|Scorecard|Graphs┐   TIN SCOREBOARD    ┌ Predict     ┐ │
-│ │ feed with           │   batters, bowler   └─────────────┘ │
-│ │ AI commentary       │   ( THE GROUND )    ┌Chat|Leaders ┐ │
-│ └─────────────────────┘   [ Ask the match ] └─────────────┘ │
-└ Live · Match 57 · Ball 812 · 3 watching ────────────────────┘
+┌ Krikbuzz      Live | Scorecard | Graphs | Season      Log in ┐
+│ ball by ball        TIN SCOREBOARD         ┌ Guess        ┐ │
+│                     win chance             └──────────────┘ │
+│ What just           ( THE GROUND )         ┌ best guessers┐ │
+│ happened?           commentator, large     │ chat         │ │
+│                     [ Ask the match ]      └──────────────┘ │
+└──────────────────── What is happening? ──── What about me? ──┘
 ```
 
-Phone: scoreboard, ground, then one panel with all tabs; the Ask bar stays at the bottom. The ground is `lib/ground.ts` (canvas, no library), and can be turned by dragging. The batters' and the bowler's numbers are counted in the browser from the balls of the innings (`lib/stats.ts`), so not every ball costs a request.
+Phone: score, ground, commentator, guess, ball by ball; the menu at the bottom, Ask above it.
 
-| Tab | Shows | Data |
+**TV decides when something appears, the calm look decides how:** words come out of the dark in front of the ground, without a box, and dissolve (`lib/broadcast.ts`, `features/Broadcast.tsx`).
+
+| Moment | Shown | Seconds |
 |---|---|---|
-| Live | Ball feed with commentary, newest first; over separators; innings summary cards | Store |
-| Scorecard | Batting and bowling tables, extras, fall of wickets; innings switch | REST, refreshed on every ball while the tab is open: it comes from the backend's memory |
-| Graphs | Manhattan, worm; wagon wheel later | REST, refreshed on `over_end` |
-| Predict | Open over, three big buttons, my picks, leaderboard | Store + REST |
-| Chat | Messages, older on scroll up, input box | Store + REST |
+| Any ball | Nothing extra | |
+| Over ends | Runs and how the win chance moved; every second over a partnership, batter against bowler, or key numbers | 6 to 7 |
+| Wicket | Who, how, runs; then the next batter with the season so far | 10 |
+| Fifty, hundred | The innings in numbers | 8 |
+| Innings break | Target, and the story once the AI has written it | 20 |
+| Match ends | Winner, player of the match, turning point, best guesser, next match | 20 |
+
+The ground is `lib/ground.ts` (canvas, no library), and can be turned by dragging. Cameras flash in the stands, a ring of light runs at the end of an over, the camera leans in after a four, a six or a wicket. The batters' and the bowler's numbers are counted in the browser from the balls of the innings (`lib/stats.ts`), so not every ball costs a request.
 
 ### 19.4 State
 

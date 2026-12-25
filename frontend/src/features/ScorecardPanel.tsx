@@ -8,8 +8,9 @@ import type { Scorecard } from '../lib/types'
 import { useMatch } from '../store/match'
 import PlayerName from './PlayerName'
 
-/** The scorecard of the T20 now, or of an old one with loop. */
-export default function ScorecardPanel({ loop }: { loop?: string }) {
+/** The scorecard of the T20 now, or of an old one with loop. both: there is room for the two innings
+    next to each other. */
+export default function ScorecardPanel({ loop, both }: { loop?: string; both?: boolean }) {
   const connected = useMatch((match) => match.connected)
   const { data: fresh, error, refetch } = useQuery({
     queryKey: ['scorecard', loop ?? 'now'],
@@ -33,7 +34,6 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
   )
   const open = chosen && names.includes(chosen) ? chosen : names[loop ? 0 : names.length - 1]
   const innings = data.innings[names.indexOf(open)]
-  const { score, extras, yetToBat, fallOfWickets, batting, bowling } = innings
 
   return (
     <div className="grid gap-5">
@@ -42,11 +42,11 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
           Offline · score from {timeText(saved.at)}
         </p>
       )}
-      {names.length > 1 && <Tabs label="Innings" names={names} open={open} onOpen={setChosen} />}
-      <div>
+      {names.length > 1 && !both && <Tabs label="Innings" names={names} open={open} onOpen={setChosen} />}
+      {(data.result || best) && <div>
         {data.result && <p className="mb-2 text-sm text-six">{data.result}</p>}
         {best && (
-          <p className="mb-3 rounded-xl bg-fill px-3 py-2 text-sm text-soft">
+          <p className="rounded-xl bg-fill px-3 py-2 text-sm text-soft">
             Player of the match:{' '}
             <b className="font-semibold text-ink">
               <PlayerName {...best} />
@@ -54,6 +54,27 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
             <span className="tabular-nums">, {[best.batting, best.bowling].filter(Boolean).join(' and ')}</span>
           </p>
         )}
+      </div>}
+      {both ? (
+        <div className={data.innings.length > 1 ? 'grid grid-cols-2 items-start gap-x-10' : ''}>
+          {data.innings.map((one) => (
+            <InningsCard key={one.number} {...one} split={data.innings.length === 1} />
+          ))}
+        </div>
+      ) : (
+        <InningsCard {...innings} />
+      )}
+    </div>
+  )
+}
+
+/** split: the only innings so far has the whole width, so the bowlers stand next to the batters. */
+function InningsCard({
+  score, extras, yetToBat, fallOfWickets, batting, bowling, split,
+}: Scorecard['innings'][number] & { split?: boolean }) {
+  return (
+    <div className={split ? 'grid grid-cols-2 items-start gap-x-10' : 'grid min-w-0 gap-5'}>
+      <div className="grid min-w-0 gap-5">
         <p className="flex items-baseline justify-between gap-3">
           <span className="font-semibold">{score.battingTeam}</span>
           <span className="numerals text-2xl leading-none">
@@ -61,7 +82,6 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
             <span className="font-sans text-sm font-normal text-faint">({score.overs})</span>
           </span>
         </p>
-      </div>
       <Table
         head={['Batting', 'R', 'B', '4s', '6s', 'SR']}
         rows={batting.map((row) => ({
@@ -82,7 +102,9 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
           ],
         }))}
       />
-      <dl className="grid gap-2 text-sm text-soft">
+      </div>
+      <div className={`grid min-w-0 gap-5 ${split ? 'pt-1' : ''}`}>
+      <dl className={`grid gap-2 text-sm text-soft ${split ? 'order-2' : ''}`}>
         <Fact name="Extras">
           {extras.total} ({extras.wides} wides, {extras.noballs} no-balls)
         </Fact>
@@ -118,6 +140,7 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
           }))}
         />
       )}
+      </div>
     </div>
   )
 }

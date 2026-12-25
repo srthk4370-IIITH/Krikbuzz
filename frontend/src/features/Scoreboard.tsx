@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
-import { ballsLeft, batting, bowling, inningsBalls } from '../lib/stats'
-import type { MatchInfo, Person } from '../lib/types'
+import { seasonOf } from '../lib/broadcast'
+import { liveScorecard } from '../lib/lastScorecard'
+import { ballsLeft, batting, bowling, inningsBalls, scoreText } from '../lib/stats'
+import type { MatchInfo } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
 import Plates from './Plate'
-import PlayerName, { usePlayer } from './PlayerName'
-import WinBar from './WinBar'
+import PlayerName from './PlayerName'
+import { useLine } from './OnAir'
+import WinBar, { useWinChance } from './WinBar'
 
 export function useMatchInfo() {
   const loopNo = useMatch((match) => match.loopNo) // a new T20 has other teams
@@ -17,9 +20,12 @@ export function useMatchInfo() {
   }).data
 }
 
+/** Always on screen, as on TV: who plays, the score, who bats and bowls, this over, who is ahead. */
 export default function Scoreboard() {
-  const { connected, status, score, batters, bowler, balls } = useMatch()
+  const { connected, status, score, batters, bowler, balls, loopNo } = useMatch()
   const info = useMatchInfo()
+  // MatchPage asks for it at every connection and after every over. Here we only read it
+  const { data: card } = useQuery({ queryKey: ['scorecard', 'now'], queryFn: liveScorecard, staleTime: 60_000 })
   const newest = balls[0]
 
   if (!score) {
@@ -44,13 +50,14 @@ export default function Scoreboard() {
   // Between two innings the score is already the new one, and the newest ball still an old one
   const sameInnings = newest && score.overs !== '0.0'
   const innings = sameInnings ? inningsBalls(balls, newest.loopNo, newest.innings) : null
-  const team = info?.teams.find(({ short }) => short === score.battingTeam)?.name
-  const needed = score.target === null ? 0 : Math.max(score.target - score.runs, 0)
   const live = connected && status === 'live'
+  const place = loopNo && seasonOf(loopNo)
+  const allOut = score.wickets === 10
+  const first = card?.innings[0]?.score
 
   return (
-    <section aria-label="Score" className="grid justify-items-center gap-3 text-center">
-      <p className="flex items-center gap-2 text-sm font-medium text-soft">
+    <section aria-label="Score" className="@container grid justify-items-center gap-2.5 text-center">
+      <p className="flex flex-wrap items-center justify-center gap-x-2.5 text-sm text-soft">
         <span className={`size-1.5 rounded-full ${live ? 'animate-breathe bg-four' : 'bg-six'}`} />
         {/* Reconnecting: the last score stays, but nobody should think it is live */}
         {!live && (
@@ -58,85 +65,95 @@ export default function Scoreboard() {
             {connected ? 'Match paused' : 'Reconnecting…'}
           </strong>
         )}
-        {team ?? score.battingTeam}
-      </p>
-
-      <p className="numerals flex items-end gap-[0.1em] text-[4.25rem] leading-none sm:text-[5rem]">
-        <Plates value={score.runs} />
-        {score.wickets < 10 && (
-          <>
-            <span className="text-[0.5em] leading-[1.6] font-normal text-faint" aria-label="for">
-              /
-            </span>
-            <Plates value={score.wickets} />
-          </>
-        )}
-        <span className="ml-[0.22em] grid gap-1 self-center text-left font-sans text-xl leading-none font-semibold">
-          {score.wickets === 10 ? 'All out' : score.overs}
-          <span className="text-xs font-medium text-faint">
-            {score.wickets === 10 ? `in ${score.overs} overs` : 'overs'}
+        {info && info.teams.length === 2 && (
+          <span className="font-semibold text-ink">
+            {info.teams.map(({ short, name }, side) => (
+              <span key={short}>
+                {side > 0 && <span className="font-normal text-faint"> v </span>}
+                <span className="@max-xl:hidden">{name}</span>
+                <span className="@xl:hidden">{short}</span>
+                {/* What the others made, next to their name. Right after the break the scorecard
+                    may still be the one from before: then only the runs, from the target */}
+                {score.target !== null && short !== score.battingTeam && (
+                  <span className="font-normal text-soft tabular-nums">
+                    {' '}
+                    {first?.runs === score.target - 1 ? scoreText(first) : score.target - 1}
+                  </span>
+                )}
+              </span>
+            ))}
           </span>
-        </span>
-      </p>
-
-      <p className="text-sm text-soft tabular-nums">
-        {score.target === null ? (
-          <>
-            Run rate <b className="font-semibold text-ink">{score.runRate.toFixed(2)}</b>
-          </>
-        ) : needed === 0 ? (
-          'Target reached'
-        ) : (
-          <>
-            Needs <b className="font-semibold text-ink">{needed}</b> from{' '}
-            <b className="font-semibold text-ink">{ballsLeft(score.overs)}</b> balls
-            <span className="text-faint">
-              {' '}
-              · {score.runRate.toFixed(2)} now, {score.requiredRate?.toFixed(2) ?? '–'} required
-            </span>
-          </>
+        )}
+        {place && (
+          <span className="text-faint">
+            Season {place.season}, match {place.match} of 6
+            {/* At least this fan: the server counts every 3 seconds, so its first answer can be 0 */}
+            {info && `, ${Math.max(info.viewers, 1)} watching`}
+          </span>
         )}
       </p>
 
-      <WinBar />
+      {/* Three columns if there is room: who bats, the score, who bowls. Else one below the other */}
+      <div className="grid w-full items-center justify-items-center gap-x-5 gap-y-2.5 @xl:grid-cols-[1fr_auto_1fr]">
+        <ul className="order-2 flex flex-wrap justify-center gap-x-5 text-sm tabular-nums *:pointer-events-auto @xl:order-none @xl:grid @xl:justify-items-end @xl:gap-1.5 @xl:justify-self-end @xl:text-base">
+          {/* In a fixed order. Otherwise they change places after every single */}
+          {batters.toSorted((a, b) => a.id - b.id).map((batter) => {
+            const own = innings && batting(innings, batter.id)
+            const out = newest?.wicket?.playerOut.id === batter.id
+            return (
+              <li key={batter.id} className={out ? 'text-faint line-through' : 'text-soft'}>
+                <PlayerName {...batter} short />{' '}
+                {own && (
+                  <>
+                    <b className="font-semibold text-ink">{own.runs}</b>{' '}
+                    <span className="text-sm">({own.balls})</span>
+                  </>
+                )}
+              </li>
+            )
+          })}
+        </ul>
 
-      <div className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-1 text-sm tabular-nums *:pointer-events-auto">
-        {/* In a fixed order. Otherwise they change places after every single */}
-        {batters.toSorted((a, b) => a.id - b.id).map((batter) => {
-          const own = innings && batting(innings, batter.id)
-          const out = newest?.wicket?.playerOut.id === batter.id
-          return (
-            <span key={batter.id} className={out ? 'text-faint line-through' : 'text-soft'}>
-              <PlayerName {...batter} short />{' '}
-              {own && (
+        <div>
+          <p className="numerals flex items-end justify-center gap-[0.1em] text-[4rem] leading-none sm:text-[4.5rem]">
+            <Plates value={score.runs} />
+            {!allOut && (
+              <>
+                <span className="text-[0.5em] leading-[1.6] font-normal text-faint" aria-label="for">
+                  /
+                </span>
+                <Plates value={score.wickets} />
+              </>
+            )}
+          </p>
+        </div>
+
+        <div className="order-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 @xl:order-none @xl:grid @xl:justify-items-start @xl:justify-self-start">
+          {bowler && (
+            <p className="pointer-events-auto text-sm text-soft tabular-nums @xl:text-base">
+              <PlayerName {...bowler} short />{' '}
+              {innings && (
                 <>
-                  <b className="font-semibold text-ink">{own.runs}</b> ({own.balls})
+                  <b className="font-semibold text-ink">
+                    {bowling(innings, bowler.id).wickets}/{bowling(innings, bowler.id).runs}
+                  </b>{' '}
+                  <span className="text-sm">({bowling(innings, bowler.id).overs})</span>
                 </>
               )}
-            </span>
-          )
-        })}
-        {bowler && (
-          <span className="text-soft before:mr-5 before:text-faint before:content-['v']">
-            <PlayerName {...bowler} short />{' '}
-            {innings && (
-              <b className="font-semibold text-ink">
-                {bowling(innings, bowler.id).wickets}/{bowling(innings, bowler.id).runs}
-              </b>
-            )}
-          </span>
-        )}
+            </p>
+          )}
+          <div className="flex min-h-7 flex-wrap items-center justify-center gap-1 @xl:justify-start" aria-label="This over">
+            {thisOver.map((ball) => (
+              <span key={ball.seq} className="animate-arrive">
+                <BallChip ball={ball} />
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {newest && !newest.wicket && <DuelNow batter={newest.batter} bowler={newest.bowler} />}
-
-      <div className="flex min-h-7 flex-wrap items-center justify-center gap-1.5">
-        {thisOver.map((ball) => (
-          <span key={ball.seq} className="animate-arrive">
-            <BallChip ball={ball} />
-          </span>
-        ))}
-      </div>
+      <Situation />
+      <WinBar />
 
       {/* For screen readers: only wickets and the end of an over. Every ball would never stop */}
       <p aria-live="polite" className="sr-only">
@@ -147,18 +164,68 @@ export default function Scoreboard() {
   )
 }
 
-const ENOUGH = 6 // balls. Before that, it says nothing about the two
-
-/** What happened between these two in all matches so far. */
-function DuelNow({ batter, bowler }: { batter: Person; bowler: Person }) {
-  const { data } = usePlayer(batter.id)
-  const duel = data?.asBatter.find(({ id }) => id === bowler.id)
-  if (!duel || duel.balls < ENOUGH) return null
-  const [bat, bowl] = [batter, bowler].map(({ name }) => name.split(' ').at(-1))
+/** One line under the score. Innings 1: the run rate. Innings 2: what is still needed. */
+function Situation() {
+  const { battingTeam, target, runs, wickets, overs, runRate, requiredRate } = useMatch((match) => match.score)!
+  const needed = target === null ? null : Math.max(target - runs, 0)
   return (
-    <p className="text-xs text-faint tabular-nums">
-      {bat} v {bowl}, all matches: {duel.runs} off {duel.balls},{' '}
-      {duel.outs === 0 ? 'never out' : duel.outs === 1 ? 'out once' : `out ${duel.outs} times`}
+    <p className="flex flex-wrap justify-center gap-x-4 text-sm text-soft tabular-nums">
+      <span>
+        <b className="font-semibold text-ink">{battingTeam}</b> {wickets === 10 ? 'all out in' : 'after'}{' '}
+        <b className="font-semibold text-ink">{overs}</b> overs
+      </span>
+      {needed === null && (
+        <span>
+          Run rate <b className="font-semibold text-ink">{runRate.toFixed(2)}</b>
+        </span>
+      )}
+      {needed === 0 && <span>Target reached</span>}
+      {!!needed && (
+        <span>
+          Needs <b className="font-semibold text-ink">{needed}</b> from{' '}
+          <b className="font-semibold text-ink">{ballsLeft(overs)}</b> balls
+          <span className="text-faint">, {requiredRate?.toFixed(2) ?? '–'} an over</span>
+        </span>
+      )}
     </p>
+  )
+}
+
+/** The match in one line, next to the small ground: when a table or a graph is open. */
+export function ScoreLine() {
+  const score = useMatch((match) => match.score)
+  const live = useMatch((match) => match.connected && match.status === 'live')
+  const { data } = useQuery(useWinChance())
+  const line = useLine()
+  const newest = data?.points.at(-1)
+  if (!score) return null
+  const needed = score.target === null ? null : Math.max(score.target - score.runs, 0)
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="flex flex-wrap items-baseline gap-x-5 text-sm whitespace-nowrap text-soft tabular-nums">
+        <span className="numerals text-3xl leading-none text-ink">
+          {score.battingTeam} {scoreText(score)}
+        </span>
+        <span>
+          <span className={`mr-2 inline-block size-1.5 rounded-full align-middle ${live ? 'animate-breathe bg-four' : 'bg-six'}`} />
+          {score.overs} overs
+        </span>
+        {!!needed && (
+          <span>
+            needs <b className="font-semibold text-ink">{needed}</b> from {ballsLeft(score.overs)}
+          </span>
+        )}
+        {data && newest && (
+          <span className="max-sm:hidden">
+            {data.teams[0]} {newest.chance}% to win
+          </span>
+        )}
+      </p>
+      {line && (
+        <p key={line.seq} className="mt-1.5 animate-arrive truncate text-sm text-soft">
+          {line.text}
+        </p>
+      )}
+    </div>
   )
 }

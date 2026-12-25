@@ -3,9 +3,11 @@ import type { Kind, Shot } from './shots'
 // The cricket ground: dots on a canvas, seen by a camera that never stands quite still.
 //
 //   const ground = new Ground(canvas)
-//   ground.inset = { top: 220, right: 380, bottom: 100, left: 380 }    keep it clear of the panels
+//   ground.moveTo({ top: 220, right: 380, bottom: 100, left: 380 })    keep it clear of the panels.
+//                                The next call flies there, once around the ground
 //   ground.shots = [...]         the lines that stay: a wagon wheel
 //   ground.play(shot)            one ball, live
+//   ground.sweep()               a soft light runs over the grass and up the stands
 //   ground.enter()               the floodlights go on, the dots fly together, the camera comes down
 //
 // Its world: the middle of the pitch is 0, x goes right, y towards us, z up. 1 is the boundary.
@@ -15,7 +17,7 @@ import type { Kind, Shot } from './shots'
 type Rgb = [number, number, number]
 type Dot = { x: number; y: number; z: number; from: [number, number, number]; delay: number }
 type Seat = Dot & { angle: number }
-type Inset = { top: number; right: number; bottom: number; left: number }
+export type Inset = { top: number; right: number; bottom: number; left: number }
 
 const INK: Rgb = [243, 244, 238]
 const COLOUR: Record<Kind, Rgb> = {
@@ -31,6 +33,9 @@ const FLIGHT: Record<Kind, number> = { dot: 420, run: 700, four: 850, six: 1250,
 const HEIGHT: Record<Kind, number> = { dot: 0.01, run: 0.03, four: 0.09, six: 0.62, wicket: 0.01 }
 const ENTER = 2600
 const REST = 66 // ms between two frames of the slow drift: it moves less than half a pixel in that
+const MOVE = 1500 // ms to fly to another place
+const SWEEP = 2200
+const PUSH = 2400 // ms the camera leans in after a four, a six or a wicket
 
 const rgba = ([r, g, b]: Rgb, alpha: number) => `rgba(${r},${g},${b},${alpha})`
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
@@ -47,7 +52,6 @@ function randomNumbers(seed: number) {
 }
 
 export class Ground {
-  inset: Inset = { top: 0, right: 0, bottom: 0, left: 0 }
   shots: Shot[] = []
 
   private canvas: HTMLCanvasElement
@@ -66,6 +70,11 @@ export class Ground {
   private visible = true
   private watchers: (() => void)[] = []
 
+  private to: Inset | null = null // where it is, or where it flies to
+  private from: Inset | null = null
+  private moved = -Infinity // when the flight began
+  private way = 1 // the direction of the next flight: there, and back the other way
+  private swept = -Infinity
   private entered = -Infinity // when enter() was called. -Infinity: it is over
   private current: Shot | null = null
   private started = 0
@@ -119,6 +128,36 @@ export class Ground {
 
   skip() {
     this.entered = -Infinity
+  }
+
+  /** The first time it is just there. After that, the camera flies. */
+  moveTo(inset: Inset) {
+    const now = performance.now()
+    if (this.to && !this.calm) {
+      this.from = this.place(now)
+      this.moved = now
+      this.way = -this.way
+    }
+    this.to = inset
+    this.wake()
+  }
+
+  sweep() {
+    if (!this.calm) this.swept = performance.now()
+    this.wake()
+  }
+
+  private place(now: number): Inset {
+    const to = this.to ?? { top: 0, right: 0, bottom: 0, left: 0 }
+    const t = easeInOut(clamp((now - this.moved) / MOVE))
+    if (!this.from || t === 1) return to
+    const { from } = this
+    return {
+      top: mix(from.top, to.top, t),
+      right: mix(from.right, to.right, t),
+      bottom: mix(from.bottom, to.bottom, t),
+      left: mix(from.left, to.left, t),
+    }
   }
 
   /** One ball: from the bowler to the bat, and away. */
@@ -239,12 +278,20 @@ export class Ground {
   private tick(now: number) {
     const { current } = this
     const flying = current && now - this.started < DELIVERY + FLIGHT[current.kind] + 700
-    const busy = this.held || this.spin || flying || now - this.entered < ENTER
+    const busy = this.held || this.spin || flying || now - this.entered < ENTER || now - this.moved < MOVE || now - this.swept < SWEEP || this.push(now) > 0
     this.draw(now, Math.min(now - this.lastFrame, 100))
     this.lastFrame = now
     const next = () => (this.frame = requestAnimationFrame((time) => this.tick(time)))
     if (busy) next()
     else if (!this.calm) this.pause = setTimeout(next, REST)
+  }
+
+  /** 0 to 1 and back to 0: how far the camera leans in, after something big. */
+  private push(now: number): number {
+    const kind = this.current?.kind
+    if (this.calm || !kind || kind === 'dot' || kind === 'run') return 0
+    const t = (now - this.started - DELIVERY) / PUSH
+    return t > 0 && t < 1 ? Math.sin(Math.PI * easeOut(t)) : 0
   }
 
   private aim(now: number, passed: number) {
@@ -256,18 +303,21 @@ export class Ground {
     }
     const arrival = easeInOut(clamp((now - this.entered) / ENTER))
     const drift = this.calm ? 0 : Math.sin(now / 9000) * 0.13
-    const yaw = this.turn + drift + mix(-0.9, 0, arrival)
-    const pitch = mix(0.16, 0.6, arrival)
+    // A flight goes once around the ground, and in the middle of it we look from high above
+    const flight = easeInOut(clamp((now - this.moved) / MOVE))
+    const push = this.push(now)
+    const yaw = this.turn + drift + mix(-0.9, 0, arrival) + this.way * flight * Math.PI * 2
+    const pitch = mix(0.16, 0.6, arrival) + Math.sin(flight * Math.PI) * 0.5 - push * 0.07
     this.sinYaw = Math.sin(yaw)
     this.cosYaw = Math.cos(yaw)
     this.sinPitch = Math.sin(pitch)
     this.cosPitch = Math.cos(pitch)
 
-    const { top, right, bottom, left } = this.inset
+    const { top, right, bottom, left } = this.place(now)
     const wide = this.width - left - right
     const high = this.height - top - bottom
-    const fits = Math.max(Math.min(wide / 2.95, high / 1.84), 40)
-    this.size = fits * mix(1.5, 1, arrival)
+    const fits = Math.max(Math.min(wide / 2.95, high / 1.6), 24)
+    this.size = fits * mix(1.5, 1, arrival) * (1 + push * 0.09)
     this.middleX = left + wide / 2
     this.middleY = top + high * 0.545 + mix(high * 0.12, 0, arrival)
   }
@@ -330,7 +380,7 @@ export class Ground {
       const px = Math.cos((angle * Math.PI) / 180) * far
       const py = Math.sin((angle * Math.PI) / 180) * far
       const [footX, footY] = this.see(px, py, 0.3)
-      const [topX, topY, near] = this.see(px, py, 0.86)
+      const [topX, topY, near] = this.see(px, py, 0.68)
       paint.strokeStyle = rgba(INK, 0.16)
       paint.lineWidth = 1
       paint.beginPath()
@@ -375,6 +425,31 @@ export class Ground {
       paint.fillStyle = rgba([196, 226, 204], [0.3, 0.48, 0.7][level] * shine)
       for (const dot of dots) put(dot)
     })
+
+    // Cameras go off in the stands: a few at any time, many after something big
+    if (!this.calm && since === 1) {
+      const all = this.seats[0]
+      const push = this.push(now)
+      for (let i = 0; i < (this.small ? 4 : 7) + push * 60; i++) {
+        const turn = now / 420 + i * 0.37
+        const seat = all[(Math.floor(turn) * 131 + i * 977) % all.length]
+        const [x, y, near] = this.see(seat.x, seat.y, seat.z)
+        const side = dotSize * near * 2.1
+        paint.fillStyle = rgba([255, 255, 255], 0.95 * (1 - (turn % 1)) ** 2)
+        paint.fillRect(x - side / 2, y - side / 2, side, side)
+      }
+    }
+
+    // The end of an over: a ring of light runs outwards, over the grass and up the stands
+    const swept = (now - this.swept) / SWEEP
+    if (swept < 1) {
+      paint.fillStyle = rgba([226, 246, 234], 0.75 * (1 - swept))
+      for (const dots of [...this.field, ...this.seats]) {
+        for (const dot of dots) {
+          if (Math.abs(Math.hypot(dot.x, dot.y) - easeOut(swept) * 1.6) < 0.045) put(dot)
+        }
+      }
+    }
 
     // A wicket: a red ring runs over the grass
     const age = current ? (now - this.started - DELIVERY) / 1000 : 9
@@ -526,6 +601,7 @@ export class Ground {
         paint.ellipse(x, y, 4 + after * 20, (4 + after * 20) * this.sinPitch, 0, 0, 7)
         paint.stroke()
       }
+      if (this.size < 90) return // too small for a word
       paint.fillStyle = rgba(INK, 0.8 * after)
       paint.font = '500 12px "Archivo Variable", sans-serif'
       paint.textAlign = 'center'

@@ -109,7 +109,7 @@ function Choice<Key extends string | number>({
 function Frame({ children }: { children: ReactNode }) {
   // A picture says nothing to a screen reader. The lines of text below each graph do
   return (
-    <div className="h-60" aria-hidden>
+    <div className="graph-draw h-60 lg:h-[clamp(15rem,44vh,28rem)]" aria-hidden>
       <ResponsiveContainer>{children}</ResponsiveContainer>
     </div>
   )
@@ -232,7 +232,7 @@ function WagonWheel({ innings }: { innings: Innings[] }) {
           ))}
         </select>
       </div>
-      <svg viewBox="-1.32 -1.32 2.64 2.64" fill="none" className="mx-auto mt-3 w-full max-w-72" aria-hidden>
+      <svg viewBox="-1.32 -1.32 2.64 2.64" fill="none" className="mx-auto mt-3 w-full max-w-72 lg:max-w-96" aria-hidden>
         <circle r="1" className="fill-four/8 stroke-white/25" strokeWidth="0.012" />
         <rect x="-0.045" y="-0.16" width="0.09" height="0.32" rx="0.01" className="fill-white/15" />
         {shots.map((shot, place) => {
@@ -260,7 +260,7 @@ function WagonWheel({ innings }: { innings: Innings[] }) {
 function Partnerships({ innings }: { innings: Innings[] }) {
   const most = Math.max(...innings.flatMap((one) => one.partnerships.map(({ runs }) => runs)), 1)
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
       {innings.map(({ innings: number, team, partnerships, batters }) => (
         <div key={number}>
           <h3 className="mb-3 text-sm font-semibold">{team}</h3>

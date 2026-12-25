@@ -13,10 +13,10 @@ export default function SeasonPage() {
     refetchInterval: 60_000,
   })
   return (
-    <div className="mx-auto max-w-6xl animate-arrive px-4 pt-6 pb-16">
+    <div>
       <h1 className="mb-1 text-3xl font-semibold tracking-tight">Season {data?.seasonNo}</h1>
       <p className="mb-6 text-soft">Three gully teams, six matches, then it starts again.</p>
-      <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
+      <div className="grid items-start gap-4 xl:grid-cols-[1.35fr_1fr]">
         <div className="grid min-w-0 gap-4">
           <Panel className="p-5">
             {!data ? <Waiting error={error} retry={refetch} /> : <PointsTable table={data.table} />}

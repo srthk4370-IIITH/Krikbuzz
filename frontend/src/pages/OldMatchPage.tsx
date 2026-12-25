@@ -10,7 +10,7 @@ export default function OldMatchPage() {
   const { loopNo } = useParams()
   const [open, setOpen] = useState<(typeof NAMES)[number]>('Scorecard')
   return (
-    <div className="mx-auto max-w-3xl animate-arrive px-4 pt-4 pb-16">
+    <div className="mx-auto max-w-3xl animate-arrive px-4 pt-4 pb-28">
       <Link to="/season" className="inline-grid min-h-11 place-items-center text-sm text-soft hover:text-ink">
         ← All results
       </Link>

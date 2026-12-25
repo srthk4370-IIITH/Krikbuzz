@@ -23,7 +23,7 @@ export default function WinChance({ loop }: { loop?: string }) {
         <span>↑ {first} wins</span>
         <span className="text-faint">chance in per cent</span>
       </p>
-      <div className="mt-1 h-56" aria-hidden>
+      <div className="graph-draw mt-1 h-56 lg:h-[clamp(14rem,40vh,26rem)]" aria-hidden>
         <ResponsiveContainer>
           <LineChart data={rows} margin={{ left: -24, right: 8, top: 6, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--color-line)" />

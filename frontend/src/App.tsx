@@ -7,7 +7,6 @@ import AuthPage from './pages/AuthPage'
 import MatchPage from './pages/MatchPage'
 import OldMatchPage from './pages/OldMatchPage'
 import PlayerPage from './pages/PlayerPage'
-import SeasonPage from './pages/SeasonPage'
 
 export default function App() {
   return (
@@ -16,17 +15,52 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<Navigate to="/match/demo" replace />} />
-          <Route path="/match/demo" element={<MatchPage />} />
+          {/* One page behind all of these: the ground stays when you go from one to the next */}
+          <Route element={<MatchPage />}>
+            <Route path="/match/demo" />
+            <Route path="/match/demo/scorecard" />
+            <Route path="/match/demo/graphs" />
+            <Route path="/match/demo/fans" />
+            <Route path="/season" />
+          </Route>
           <Route path="/match/demo/history/:loopNo" element={<OldMatchPage />} />
           <Route path="/player/:id" element={<PlayerPage />} />
-          <Route path="/season" element={<SeasonPage />} />
           {/* key: a fresh form, without the error of the other page */}
           <Route path="/login" element={<AuthPage key="login" mode="login" />} />
           <Route path="/signup" element={<AuthPage key="signup" mode="signup" />} />
           <Route path="*" element={<Lost />} />
         </Routes>
       </main>
+      <Dock />
     </div>
+  )
+}
+
+const MENU = [
+  { to: '/match/demo', name: 'Live' },
+  { to: '/match/demo/scorecard', name: 'Scorecard' },
+  { to: '/match/demo/graphs', name: 'Graphs' },
+  { to: '/season', name: 'Season' },
+]
+
+/** The menu of a phone, where the thumb is. */
+function Dock() {
+  return (
+    <nav
+      aria-label="Menu"
+      className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-night px-1 pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
+      {[...MENU, { to: '/match/demo/fans', name: 'Fans' }].map(({ to, name }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end
+          className="press relative grid h-15 min-w-0 flex-1 place-items-center text-[0.8125rem] font-medium text-soft before:absolute before:top-0 before:h-0.5 before:w-0 before:rounded-full before:bg-ink before:transition-[width] before:duration-300 aria-[current=page]:text-ink aria-[current=page]:before:w-8"
+        >
+          {name}
+        </NavLink>
+      ))}
+    </nav>
   )
 }
 
@@ -41,15 +75,14 @@ function Header() {
     <header className="relative z-30 flex items-center gap-1 px-4 py-3 sm:gap-2 lg:h-19">
       <Link to="/match/demo" className="mr-2 flex min-h-11 items-center gap-2 sm:mr-4" aria-label="Krikbuzz, live match">
         <Mark />
-        <span className="wordmark hidden text-lg min-[26rem]:block">Krikbuzz</span>
+        <span className="wordmark text-lg">Krikbuzz</span>
       </Link>
-      <nav className="flex gap-0.5 rounded-xl bg-fill p-1">
-        <NavLink to="/match/demo" end className={tab}>
-          Live
-        </NavLink>
-        <NavLink to="/season" className={tab}>
-          Season
-        </NavLink>
+      <nav aria-label="Menu" className="absolute left-1/2 hidden -translate-x-1/2 gap-0.5 rounded-xl bg-fill p-1 lg:flex">
+        {MENU.map(({ to, name }) => (
+          <NavLink key={to} to={to} end className={tab}>
+            {name}
+          </NavLink>
+        ))}
       </nav>
       <div className="ml-auto flex min-w-0 items-center gap-1">
         {user ? (

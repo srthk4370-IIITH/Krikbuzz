@@ -143,7 +143,7 @@ export default function AskBar() {
         <input
           ref={input}
           aria-label="Ask the match"
-          placeholder={listening ? 'Listening…' : 'Ask the match'}
+          placeholder={listening ? 'Listening…' : 'Ask the match anything'}
           value={text}
           maxLength={300}
           autoComplete="off"

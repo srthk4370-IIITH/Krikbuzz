@@ -9,7 +9,7 @@ export default function PlayerPage() {
   const { id } = useParams()
   const { data: player, error, refetch } = usePlayer(Number(id))
   return (
-    <div className="mx-auto max-w-6xl animate-arrive px-4 pt-4 pb-16">
+    <div className="mx-auto max-w-6xl animate-arrive px-4 pt-4 pb-28">
       <Link to="/match/demo" className="inline-grid min-h-11 place-items-center text-sm text-soft hover:text-ink">
         ← Live match
       </Link>

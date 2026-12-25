@@ -6,13 +6,19 @@ import { useSession } from '../lib/session'
 import type { Leaderboard } from '../lib/types'
 import { useMatch } from '../store/match'
 
-export default function LeaderboardPanel() {
+/** The question for useQuery. */
+export function useLeaderboard() {
   const loopNo = useMatch((match) => match.loopNo)
   const userId = useSession((session) => session.user?.id)
-  const { data, error, refetch } = useQuery({
+  return {
     queryKey: ['leaderboard', loopNo, userId],
     queryFn: () => api<Leaderboard>('/api/matches/demo/leaderboard'),
-  })
+  }
+}
+
+export default function LeaderboardPanel() {
+  const userId = useSession((session) => session.user?.id)
+  const { data, error, refetch } = useQuery(useLeaderboard())
   if (!data) return <Waiting error={error} retry={refetch} />
 
   return (

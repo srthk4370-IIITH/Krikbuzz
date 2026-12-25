@@ -1,174 +1,275 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { AnimatePresence, motion } from 'motion/react'
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react'
-import { Panel, Tabs, useMedia, Waiting } from '../components'
-import AdminPanel from '../features/AdminPanel'
+import { Link, useLocation } from 'react-router'
+import { Panel, useMedia, Waiting } from '../components'
 import AskBar from '../features/AskBar'
+import Broadcast from '../features/Broadcast'
 import CatchUp from '../features/CatchUp'
-import ChatPanel from '../features/ChatPanel'
+import FansPanel from '../features/FansPanel'
 import Feed from '../features/Feed'
 import GuessResult from '../features/GuessResult'
 import Intro, { useIntro } from '../features/Intro'
-import LeaderboardPanel from '../features/LeaderboardPanel'
-import PredictPanel, { MyGuesses } from '../features/PredictPanel'
-import Scoreboard, { useMatchInfo } from '../features/Scoreboard'
+import OnAir from '../features/OnAir'
+import PredictPanel from '../features/PredictPanel'
+import Scoreboard, { ScoreLine } from '../features/Scoreboard'
 import ScorecardPanel from '../features/ScorecardPanel'
 import Stage from '../features/Stage'
 import { api } from '../lib/api'
 import { lastSeen, saveSeen, WORTH_IT } from '../lib/catchup'
 import { chatReply, connectionLost } from '../lib/chat'
 import { liveScorecard } from '../lib/lastScorecard'
-import { isVisible } from '../lib/watching'
-import { useSession } from '../lib/session'
 import { connect } from '../lib/socket'
+import { scoreText } from '../lib/stats'
 import type { Ball, Prediction, WinChance } from '../lib/types'
+import { isVisible } from '../lib/watching'
 import { withPoint } from '../lib/winChance'
 import { resultOf, useMatch } from '../store/match'
+import SeasonPage from './SeasonPage'
 
 // Loaded only when somebody opens the tab: the chart package is as big as the rest of the website
 const GraphsPanel = lazy(() => import('../features/GraphsPanel'))
 
-const PANELS = {
-  Live: <Feed />,
-  Scorecard: <ScorecardPanel />,
-  Graphs: (
-    <Suspense fallback={<Waiting error={null} retry={() => {}} lines={6} />}>
-      <GraphsPanel />
-    </Suspense>
-  ),
-  Predict: <PredictPanel />,
-  Chat: <ChatPanel />,
-  Leaders: <LeaderboardPanel />,
-  Guesses: <MyGuesses />,
-  Admin: <AdminPanel />,
-} satisfies Record<string, ReactNode>
-type Name = keyof typeof PANELS
+const VIEWS = {
+  '/match/demo': 'live',
+  '/match/demo/scorecard': 'scorecard',
+  '/match/demo/graphs': 'graphs',
+  '/season': 'season',
+  '/match/demo/fans': 'fans', // only on a phone: a big screen always has them on the right
+} as const
+type View = (typeof VIEWS)[keyof typeof VIEWS]
 
-const MATCH: Name[] = ['Live', 'Scorecard', 'Graphs']
-const FANS: Name[] = ['Chat', 'Leaders']
-
-/** The tab a list of tabs begins with. Without a network, only the scorecard has something. */
-const firstOf = (names: Name[]) =>
-  !navigator.onLine && names.includes('Scorecard') ? 'Scorecard' : names[0]
-
+// One page for all of these, so the ground stays when you go from one to the next. It flies into the
+// corner and plays on there. Every place answers one question:
+//
+//   middle   what is happening?      score, ground, commentator, Ask
+//   left     what just happened?     ball by ball
+//   right    what about me?          guess, other fans, chat
+//   menu     show me more            scorecard, graphs, season: over the left and the middle
 export default function MatchPage() {
   useLiveMatch()
-  // One big screen: the ground in the middle, a panel on each side. A phone has it all in a column
+  useTitle()
+  const { pathname } = useLocation()
   const wide = useMedia('(min-width: 1024px)')
+  const view = VIEWS[pathname as keyof typeof VIEWS] ?? 'live'
   return (
     <>
-      <h1 className="sr-only">Krikbuzz Gully League, live</h1>
-      {wide ? <Wide /> : <Narrow />}
+      {view !== 'season' && <h1 className="sr-only">Krikbuzz Gully League, live</h1>}
+      {wide ? <Wide view={view === 'fans' ? 'live' : view} /> : <Narrow view={view} />}
     </>
   )
 }
 
-function useFanTabs(): Name[] {
-  const user = useSession((session) => session.user)
-  const more: Name[] = user?.role === 'admin' ? ['Guesses', 'Admin'] : ['Guesses']
-  return user ? [...FANS, ...more] : FANS
+/** The score in the browser's tab: a fan who reads something else still sees it. */
+function useTitle() {
+  const score = useMatch((match) => match.score)
+  const text = score ? `${score.battingTeam} ${scoreText(score)} (${score.overs}) · Krikbuzz` : null
+  useEffect(() => {
+    if (!text) return
+    const before = document.title
+    document.title = text
+    return () => {
+      document.title = before
+    }
+  }, [text])
 }
 
-function Wide() {
-  const intro = useIntro(true)
+function Detail({ view }: { view: View }) {
+  const both = useMedia('(min-width: 1280px)')
+  if (view === 'scorecard') return <ScorecardPanel both={both} />
+  if (view === 'season') return <SeasonPage />
+  return (
+    <Suspense fallback={<Waiting error={null} retry={() => {}} lines={6} />}>
+      <GraphsPanel />
+    </Suspense>
+  )
+}
+
+const CORNER = { width: 176, height: 84 } // the small ground, next to a table or a graph
+
+function Wide({ view }: { view: View }) {
+  const intro = useIntro(view === 'live')
   const [replay, setReplay] = useState<Ball | null>(null)
   const roomy = useMedia('(min-width: 1360px)')
-  const [left, right] = roomy ? [392, 360] : [324, 304]
-  // The ground stays clear of what floats over it
+  const { innerWidth, innerHeight } = useWindow()
+  const [left, right] = roomy ? [336, 340] : [272, 296]
+  const live = view === 'live'
+  // Where the ground is: in the middle, clear of what floats over it, or in the corner
   const inset = useMemo(
-    () => ({ top: 330, right: right + 24, bottom: 124, left: left + 24 }),
-    [left, right],
+    () =>
+      live
+        ? { top: 262, right: right + 32, bottom: 172, left: left + 32 }
+        : { top: 76, right: innerWidth - CORNER.width - 12, bottom: innerHeight - 76 - CORNER.height, left: 12 },
+    [live, left, right, innerWidth, innerHeight],
   )
+  const middle = { left: left + 32, right: right + 32 }
   return (
     <div className="absolute inset-0 overflow-hidden">
-      <Stage inset={inset} entering={intro} replay={replay} />
+      <Stage inset={inset} small={!live} entering={intro} replay={replay} />
       <Intro on={intro} />
 
-      <Appear on={!intro} className="absolute top-20 bottom-12 left-4" style={{ width: left }}>
-        <SidePanel names={MATCH} label="The match" />
+      <Appear on={!intro && live} className="absolute top-20 bottom-4 left-5" style={{ width: left }}>
+        <section aria-label="Ball by ball" className="h-full overflow-y-auto fade-end pr-2 pb-8 [scrollbar-width:none]">
+          <Feed />
+        </section>
       </Appear>
-      <Appear on={!intro} delay={0.08} className="absolute top-20 right-4 bottom-12 flex flex-col gap-3" style={{ width: right }}>
-        <Panel className="px-5 py-4" aria-label="Predict">
-          {PANELS.Predict}
+      <Appear on={!intro} delay={0.08} className="absolute top-20 right-4 bottom-4 flex flex-col gap-3" style={{ width: right }}>
+        <div>
+          <Panel className="px-5 py-4" aria-label="Predict">
+            <PredictPanel />
+          </Panel>
+          <div className="*:*:mt-3 *:*:mb-0">
+            <GuessResult />
+          </div>
+        </div>
+        <Panel className="min-h-0 flex-1 px-5 py-3" aria-label="Fans">
+          <FansPanel />
         </Panel>
-        <SidePanel names={useFanTabs()} label="Fans" />
       </Appear>
       {/* The ground lies behind, so it can be turned: only the parts themselves take the mouse */}
-      <Appear
-        on={!intro}
-        delay={0.16}
-        className="pointer-events-none absolute top-[4.75rem]"
-        style={{ left: inset.left, right: inset.right }}
-      >
+      <Appear on={!intro && live} delay={0.16} className="pointer-events-none absolute top-[4.75rem]" style={middle}>
         <Scoreboard />
       </Appear>
       <Appear
-        on={!intro}
+        on={!intro && live}
         delay={0.24}
-        className="pointer-events-none absolute bottom-12 px-4 *:pointer-events-auto"
-        style={{ left: inset.left, right: inset.right }}
+        className="pointer-events-none absolute bottom-4 *:pointer-events-auto"
+        style={middle}
       >
-        <GuessResult />
+        {/* While a replay runs, the ground belongs to it */}
+        <div className="pointer-events-none! absolute inset-x-0 bottom-full">{live && !replay && <Broadcast />}</div>
         <CatchUp onShow={setReplay} />
+        <div className="pointer-events-none! mb-4">
+          <OnAir />
+        </div>
         <AskBar />
       </Appear>
-      <Appear on={!intro} delay={0.3} className="absolute inset-x-0 bottom-0">
-        <StatusLine />
+
+      <AnimatePresence mode="wait">
+        {!live && (
+          <motion.div
+            key={view}
+            initial={{ opacity: 0, y: 28, filter: 'blur(12px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.8, delay: 0.25, ease: SOFT } }}
+            exit={{ opacity: 0, y: 14, filter: 'blur(8px)', transition: { duration: 0.25 } }}
+            className="absolute top-44 bottom-4 left-5 overflow-y-auto rounded-2xl [scrollbar-width:none]"
+            style={{ right: right + 32 }}
+          >
+            {view === 'season' ? (
+              <Detail view={view} />
+            ) : (
+              <Panel className="p-6">
+                <Detail view={view} />
+              </Panel>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <Appear
+        on={!live}
+        delay={0.5}
+        className="absolute top-19 flex h-21 items-center"
+        style={{ left: CORNER.width + 28, right: right + 48 }}
+      >
+        <BackToLive />
       </Appear>
     </div>
   )
 }
 
-function SidePanel({ names, label }: { names: Name[]; label: string }) {
-  const [open, setOpen] = useState(() => firstOf(names))
-  const name = names.includes(open) ? open : names[0] // the admin tab goes with the log out
+const SOFT = [0.22, 1, 0.36, 1] as const
+
+function BackToLive() {
   return (
-    <Panel className="flex h-full min-h-0 flex-1 flex-col gap-1 p-3">
-      <Tabs label={label} names={names} open={name} onOpen={setOpen} />
-      <div
-        key={name}
-        role="tabpanel"
-        aria-label={name}
-        tabIndex={-1}
-        className={`min-h-0 flex-1 animate-arrive px-1.5 pt-3 pb-2 ${name === 'Chat' ? '' : 'overflow-y-auto fade-end pb-6'}`}
-      >
-        {PANELS[name]}
-      </div>
-    </Panel>
+    <Link to="/match/demo" aria-label="Back to the live match" className="press flex min-w-0 flex-1 rounded-xl py-2">
+      <ScoreLine />
+    </Link>
   )
 }
 
-// The floodlights stand behind the scoreboard, so the canvas begins further up than the ground
-const PHONE_INSET = { top: 166, right: 0, bottom: 10, left: 0 }
+function useWindow() {
+  const [size, setSize] = useState({ innerWidth, innerHeight })
+  useEffect(() => {
+    const changed = () => setSize({ innerWidth, innerHeight })
+    addEventListener('resize', changed)
+    return () => removeEventListener('resize', changed)
+  }, [])
+  return size
+}
 
-function Narrow() {
+// On a phone the canvas is always this high, and the ground flies inside of it. Not higher: the
+// commentator below it has to be on the first screen, above the Ask bar
+const CANVAS = 452
+const PHONE = { top: 240, right: 0, bottom: 8, left: 0 }
+
+function Narrow({ view }: { view: View }) {
   const [replay, setReplay] = useState<Ball | null>(null)
-  const names: Name[] = [...MATCH, 'Predict', ...useFanTabs()]
-  const [open, setOpen] = useState<Name>(() => firstOf(names))
-  const name = names.includes(open) ? open : 'Live'
-  const [entering, setEntering] = useState(true)
+  const [entering, setEntering] = useState(view === 'live')
+  const { innerWidth } = useWindow()
   useEffect(() => {
     const timer = setTimeout(() => setEntering(false), 2600)
     return () => clearTimeout(timer)
   }, [])
+  useEffect(() => scrollTo(0, 0), [view])
+  const live = view === 'live'
+  const inset = useMemo(
+    () => (live ? PHONE : { top: 4, right: innerWidth - 104, bottom: CANVAS - 68, left: 4 }),
+    [live, innerWidth],
+  )
   return (
-    <div className="mx-auto max-w-2xl px-3 pt-4 pb-28">
-      <div className="pointer-events-none relative z-1">
-        <Scoreboard />
+    <div className="relative mx-auto max-w-2xl pb-44">
+      <div className="absolute inset-x-0 top-0" style={{ height: CANVAS }}>
+        <Stage inset={inset} small={!live} entering={entering} replay={replay} />
       </div>
-      <div className="relative -mx-3 -mt-40 h-100 sm:h-120">
-        <Stage inset={PHONE_INSET} entering={entering} replay={replay} />
-      </div>
-      <Panel className="relative p-3">
-        <Tabs label="The match" names={names} open={name} onOpen={setOpen} />
-        <div key={name} role="tabpanel" aria-label={name} className="animate-arrive px-1 pt-4 pb-1">
-          {PANELS[name]}
+      {live ? (
+        <div key="live" className="animate-arrive px-3 pt-3">
+          <div className="pointer-events-none relative" style={{ height: CANVAS - 12 }}>
+            <Scoreboard />
+            <div className="absolute inset-x-0 bottom-0">{!replay && <Broadcast />}</div>
+          </div>
+          <OnAir />
+          <Panel className="relative mt-4 px-4 py-4" aria-label="Predict">
+            <PredictPanel />
+          </Panel>
+          <section aria-label="Ball by ball" className="mt-5 px-1">
+            <Feed />
+          </section>
+          <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10 bg-linear-to-t from-night via-night/85 to-transparent px-3 pt-8 pb-3">
+            <GuessResult />
+            <CatchUp onShow={setReplay} />
+            <AskBar />
+          </div>
         </div>
-      </Panel>
-      <div className="fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-night via-night/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <GuessResult />
-        <CatchUp onShow={setReplay} />
-        <AskBar />
-      </div>
+      ) : (
+        <div key={view} className="px-3">
+          <div className="flex h-18 items-center pl-26">
+            <BackToLive />
+          </div>
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.2, ease: SOFT }}
+            className="relative mt-3"
+          >
+            {view === 'fans' ? (
+              <div className="grid gap-3">
+                <Panel className="p-4" aria-label="Predict">
+                  <PredictPanel />
+                </Panel>
+                <Panel className="px-4 py-3" aria-label="Fans">
+                  <FansPanel />
+                </Panel>
+              </div>
+            ) : view === 'season' ? (
+              <Detail view={view} />
+            ) : (
+              <Panel className="p-4">
+                <Detail view={view} />
+              </Panel>
+            )}
+          </motion.div>
+        </div>
+      )}
     </div>
   )
 }
@@ -195,27 +296,6 @@ function Appear({
     >
       {children}
     </div>
-  )
-}
-
-function StatusLine() {
-  const { connected, status, loopNo, lastSeq } = useMatch()
-  const viewers = useMatchInfo()?.viewers
-  const live = connected && status === 'live'
-  return (
-    <footer className="flex h-9 items-center gap-5 px-5 text-xs text-faint tabular-nums">
-      <span className="flex items-center gap-2">
-        <span className={`size-1.5 rounded-full ${live ? 'bg-four' : 'bg-six'}`} />
-        {!connected ? 'Reconnecting' : live ? 'Live' : 'Paused'}
-      </span>
-      {loopNo && <span>Match {loopNo}</span>}
-      {lastSeq !== null && <span>Ball {lastSeq.toLocaleString('en-IN')}</span>}
-      {/* At least this fan: the server counts every 3 seconds, so its first answer can be 0 */}
-      {viewers !== undefined && <span>{Math.max(viewers, 1)} watching</span>}
-      <span className="ml-auto">
-        Drag the ground to turn it. Press <kbd className="font-sans text-soft">/</kbd> to ask.
-      </span>
-    </footer>
   )
 }
 

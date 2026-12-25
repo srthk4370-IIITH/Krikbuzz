@@ -1,17 +1,18 @@
 import { useEffect, useRef } from 'react'
-import { Ground } from '../lib/ground'
+import { Ground, type Inset } from '../lib/ground'
 import { type Kind, shotOf } from '../lib/shots'
 import type { Ball } from '../lib/types'
 import { useMatch } from '../store/match'
 
 type Props = {
-  inset: Ground['inset']
+  inset: Inset
+  small: boolean // the ground is in the corner, next to a table or a graph
   entering: boolean // the intro is on
   replay: Ball | null // "Catch me up" shows this ball, instead of the live ones
 }
 
 /** The ground, and the big word over it after a four, a six or a wicket. */
-export default function Stage({ inset, entering, replay }: Props) {
+export default function Stage({ inset, small, entering, replay }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const ground = useRef<Ground>(null)
   const balls = useMatch((match) => match.balls)
@@ -26,7 +27,7 @@ export default function Stage({ inset, entering, replay }: Props) {
 
   const { top, right, bottom, left } = inset
   useEffect(() => {
-    ground.current!.inset = { top, right, bottom, left }
+    ground.current!.moveTo({ top, right, bottom, left })
   }, [top, right, bottom, left])
 
   useEffect(() => {
@@ -44,7 +45,9 @@ export default function Stage({ inset, entering, replay }: Props) {
 
   const seq = shown?.seq
   useEffect(() => {
-    if (shown) ground.current!.play(shotOf(shown))
+    if (!shown) return
+    ground.current!.play(shotOf(shown))
+    if (shown.events.includes('over_end')) ground.current!.sweep()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each ball, not again when the AI's line arrives
   }, [seq])
 
@@ -57,7 +60,7 @@ export default function Stage({ inset, entering, replay }: Props) {
         aria-label={shot ? `The ground. Last ball: ${describe(shot.kind, shot.region)}` : 'The ground'}
         className="absolute inset-0 size-full cursor-grab touch-pan-y active:cursor-grabbing"
       />
-      {shown && (replay || shown.seq > liveSince) && (
+      {!small && shown && (replay || shown.seq > liveSince) && (
         <Moment key={shown.seq} ball={shown} inset={inset} />
       )}
     </>
@@ -77,7 +80,7 @@ const WORDS = [
   ['four', 'Four', 'text-four'],
 ] as const
 
-function Moment({ ball, inset }: { ball: Ball; inset: Ground['inset'] }) {
+function Moment({ ball, inset }: { ball: Ball; inset: Inset }) {
   const word = WORDS.find(([event]) => ball.events.includes(event))
   if (!word) return null
   return (
