@@ -8,12 +8,15 @@ Points are given later, by the worker, when the over has ended: worker/scoring.p
 
 from tortoise import Tortoise
 from tortoise.exceptions import IntegrityError
+from tortoise.functions import Count
 from tortoise.transactions import in_transaction
 
 from app.errors import AppError
 from app.models import Loop, Match, Prediction
 
 MATCH_ID = "demo"
+BUCKETS = ("0-5", "6-10", "11+")
+ENOUGH = 3  # guesses. "100% said 6-10" is silly if that is only you
 
 # READ: one row per fan, best first. Only this T20, and only overs that have ended.
 #   FILTER (...)    count only the rows where this is true: the exact hits
@@ -71,6 +74,25 @@ async def place(user_id: str, innings: int, over: int, bucket: str) -> Predictio
         raise AppError(
             409, "ALREADY_PREDICTED", f"You already have a guess for over {over}."
         ) from None
+
+
+def percentages(counts: dict[str, int]) -> dict[str, int] | None:
+    """{"0-5": 1, "6-10": 3} gives {"0-5": 25, "6-10": 75, "11+": 0}. None: too few guesses."""
+    total = sum(counts.values())
+    if total < ENOUGH:
+        return None
+    return {bucket: round(counts.get(bucket, 0) * 100 / total) for bucket in BUCKETS}
+
+
+async def crowd(user_id: str) -> dict:
+    """What everybody guessed for the open over. Only for a fan who has guessed: nobody can copy."""
+    match = await Match.get(id=MATCH_ID)
+    over = {"innings": match.next_innings, "over": match.next_over}
+    guesses = Prediction.filter(loop_id=match.current_loop_id, **over)
+    if match.next_over is None or not await guesses.filter(user_id=user_id).exists():
+        return over | {"crowd": None}
+    rows = await guesses.annotate(number=Count("id")).group_by("bucket").values("bucket", "number")
+    return over | {"crowd": percentages({row["bucket"]: row["number"] for row in rows})}
 
 
 async def leaderboard(loop_id: int, limit: int = 50, user_id: str = "") -> list[dict]:

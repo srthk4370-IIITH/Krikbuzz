@@ -2,6 +2,7 @@
 
     POST /api/matches/demo/predictions      a fan    { innings, over, bucket }    201
     GET  /api/matches/demo/predictions/me   a fan    my guesses in this T20
+    GET  .../demo/predictions/crowd         a fan    what everybody guessed, after my own guess
     GET  /api/matches/demo/leaderboard      anyone   the top 50, and my own rank if logged in
 """
 
@@ -54,6 +55,12 @@ async def my_predictions(match_id: str, user: CurrentUser):
         return {"loopNo": None, "predictions": []}
     rows = await Prediction.filter(user_id=user.id, loop_id=loop.id).order_by("-innings", "-over")
     return {"loopNo": loop.loop_no, "predictions": [prediction_part(row) for row in rows]}
+
+
+@router.get("/predictions/crowd")
+async def get_crowd(match_id: str, user: CurrentUser):
+    check_match(match_id)
+    return await service.crowd(user.id)
 
 
 @router.get("/leaderboard")

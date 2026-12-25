@@ -4,6 +4,7 @@ The only place this is done, so every screen, message and Ask tool agrees.
 Field names are camelCase, like the socket messages in PRD 11.5.
 """
 
+from app.engine.best_player import best_player
 from app.engine.rules import batting_order
 from app.engine.types import (
     BALLS_PER_OVER,
@@ -20,6 +21,7 @@ def scorecard(state: MatchState) -> dict:
         "loopNo": state.loop_no,
         "finished": state.finished,
         "result": state.result,
+        "playerOfTheMatch": best_player(state),
         "innings": [innings_view(state, inn) for inn in state.innings],
     }
 

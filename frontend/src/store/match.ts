@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { WORTH_IT } from '../lib/catchup'
 import type {
   Ball,
   Bucket,
@@ -19,7 +20,6 @@ import type {
 
 const KEEP = 300 // balls in the feed, a bit more than one T20
 const KEEP_CHAT = 200
-const WORTH_IT = 4 // fewer missed balls than this: no need to offer a replay
 
 export type GuessResult = OpenOver & { runs: number; guess: Bucket; points: number }
 
@@ -87,7 +87,7 @@ export function mergeChat(old: ChatMessage[], more: ChatMessage[]): ChatMessage[
 function afterSnapshot(state: MatchState, snapshot: Snapshot): MatchState {
   // The server has fewer balls than we do: its database is new, so what we have is worthless
   const startAgain = state.lastSeq !== null && snapshot.latestSeq < state.lastSeq
-  const away = !startAgain && state.lastSeq !== null && !snapshot.truncated && snapshot.missed
+  const away = !startAgain && state.lastSeq !== null && snapshot.missed
   return {
     ...state,
     connected: true,
@@ -157,6 +157,7 @@ type Actions = {
   setConnected: (connected: boolean) => void
   addOlder: (balls: Ball[]) => void // the balls before we arrived, for the feed only
   addChat: (messages: ChatMessage[]) => void
+  offerMissed: (after: number, upTo: number) => void
   caughtUp: () => void
   showGuessResult: (result: GuessResult) => void
   hideGuessResult: () => void
@@ -167,6 +168,7 @@ export const useMatch = create<MatchState & Actions>((set) => ({
   receive: (message) => set((state) => afterMessage(state, message)),
   setConnected: (connected) => set({ connected }),
   addChat: (messages) => set((state) => ({ chat: mergeChat(state.chat, messages) })),
+  offerMissed: (after, upTo) => set({ missed: { after, upTo } }),
   caughtUp: () => set({ missed: null }),
   showGuessResult: (guessResult) => set({ guessResult }),
   hideGuessResult: () => set({ guessResult: null }),

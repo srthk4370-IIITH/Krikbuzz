@@ -1,7 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect } from 'react'
 import { Panel } from '../components'
+import { streak } from '../lib/guesses'
 import { type GuessResult as Result, useMatch } from '../store/match'
+import { useMyGuesses } from './PredictPanel'
 
 const SHOWN = 6000 // ms
 
@@ -35,8 +37,15 @@ const LOOK: Record<number, { title: string; colour: string }> = {
   0: { title: 'Not this time', colour: 'text-faint' },
 }
 
-function Card({ over, runs, guess, points }: Result) {
+function Card({ innings, over, runs, guess, points }: Result) {
   const { title, colour } = LOOK[points]
+  const { data } = useMyGuesses()
+  // Our list may still say "waiting" for this over: the server's new one is on its way
+  const inARow = streak(
+    (data?.predictions ?? []).map((row) =>
+      row.innings === innings && row.over === over ? { ...row, status: 'scored', points } : row,
+    ),
+  )
   const hide = useMatch((match) => match.hideGuessResult)
   useEffect(() => {
     const timer = setTimeout(hide, SHOWN)
@@ -45,7 +54,9 @@ function Card({ over, runs, guess, points }: Result) {
   return (
     <Panel className="flex items-center gap-4 px-5 py-3">
       <p className="min-w-0 flex-1 text-sm text-soft">
-        <b className={`block text-base font-semibold ${colour}`}>{title}</b>
+        <b className={`block text-base font-semibold ${colour}`}>
+          {inARow > 1 ? `${inARow} in a row!` : title}
+        </b>
         Over {over}: <b className="font-semibold text-ink">{runs} {runs === 1 ? 'run' : 'runs'}</b>. You
         said {guess}.
       </p>

@@ -38,6 +38,7 @@ async def graphs(loop: models.Loop, innings: int | None) -> dict:
     balls = [ball for ball in await query.order_by("seq") if ball.loop_id == loop.id]
 
     short_names = {team.id: team.short_name for team in await models.Team.all()}
+    names = {player.id: player.name for player in await models.Player.all()}
     first = loop.batting_first_id
     second = loop.team_b_id if first == loop.team_a_id else loop.team_a_id
     parts = []
@@ -45,7 +46,18 @@ async def graphs(loop: models.Loop, innings: int | None) -> dict:
         rows = [ball for ball in balls if ball.innings == number]
         if rows and innings in (None, number):
             parts.append(
-                {"innings": number, "team": short_names[team_id]} | innings_graphs(rows)
+                {"innings": number, "team": short_names[team_id]}
+                | innings_graphs(rows)
+                | {
+                    "partnerships": partnerships(rows),
+                    # In the order they came in: dict.fromkeys keeps each one once
+                    "batters": [
+                        {"id": player_id, "name": names[player_id]}
+                        for player_id in dict.fromkeys(
+                            one for ball in rows for one in (ball.batter_id, ball.non_striker_id)
+                        )
+                    ],
+                }
             )
     return {"loopNo": loop.loop_no, "innings": parts}
 
@@ -70,6 +82,22 @@ def innings_graphs(balls: list) -> dict:
         if ball.runs_bat > 0 and ball.zone is not None
     ]
     return {"manhattan": manhattan, "worm": worm, "wagonWheel": wagon_wheel}
+
+
+def partnerships(balls: list) -> list[dict]:
+    """How many runs each pair of batters made together. balls is one innings, oldest first."""
+    pairs = []
+    for ball in balls:
+        # A set, because they change ends after a single: {4, 7} and {7, 4} are the same pair
+        pair = {ball.batter_id, ball.non_striker_id}
+        if not pairs or set(pairs[-1]["batterIds"]) != pair:
+            ids = [ball.batter_id, ball.non_striker_id]
+            pairs.append({"batterIds": ids, "runs": 0, "balls": 0, "out": False})
+        now = pairs[-1]
+        now["runs"] += ball.runs_bat + ball.extras
+        now["balls"] += ball.extra_type != "wide"  # a wide is not a ball the batter faced
+        now["out"] = ball.wicket_type is not None
+    return pairs
 
 
 # ---------- Summaries ----------

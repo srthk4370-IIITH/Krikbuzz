@@ -39,3 +39,8 @@ export function ballsLeft(overs: string): number {
   const [full, extra] = overs.split('.').map(Number)
   return 120 - full * 6 - extra
 }
+
+/** "126/4", and "126 all out", as people say it. */
+export function scoreText({ runs, wickets }: { runs: number; wickets: number }): string {
+  return wickets === 10 ? `${runs} all out` : `${runs}/${wickets}`
+}

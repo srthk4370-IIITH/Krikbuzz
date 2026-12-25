@@ -58,6 +58,22 @@ def test_place(api, game, fans):
     assert error_code(again) == "ALREADY_PREDICTED"
 
 
+def test_the_crowd_after_your_own_guess(api, game, fans):
+    bowl_until_over_ends(game)
+    game.bowl()  # the next over has begun, so the one after it is open: no guesses yet
+
+    def crowd(fan):
+        return api.get("/api/matches/demo/predictions/crowd", headers=fan).json()["crowd"]
+
+    assert crowd(fans[0]) is None, "Nobody sees the others before their own guess"
+    for fan, bucket in zip(fans, ("6-10", "6-10", "11+"), strict=True):
+        assert guess(api, game, fan, bucket).status_code == 201
+    assert crowd(fans[0]) == {"0-5": 0, "6-10": 67, "11+": 33}
+    assert api.get("/api/matches/demo/predictions/crowd").status_code == 401
+    bowl_until_over_ends(game)
+    game.bowl()  # the next test needs an open over without guesses
+
+
 def test_only_the_next_over(api, game, fans):
     game.bowl()
     started = guess(api, game, fans[1], overs_later=-1)

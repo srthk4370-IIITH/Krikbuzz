@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Empty, QuietButton } from '../components'
 import { kindOf } from '../lib/shots'
+import { scoreText } from '../lib/stats'
 import type { Ball, Summary } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
@@ -80,7 +81,6 @@ function Row({ ball, waiting }: { ball: Ball; waiting: boolean }) {
 
 /** A line above the last ball of an over, an innings or a match. */
 function Headline({ ball }: { ball: Ball }) {
-  const { battingTeam, runs, wickets } = ball.score
   let text = ''
   if (ball.events.includes('match_end')) text = 'End of the match'
   else if (ball.events.includes('innings_end')) text = `End of innings ${ball.innings}`
@@ -90,7 +90,7 @@ function Headline({ ball }: { ball: Ball }) {
     <p className="flex justify-between gap-3 border-t border-line py-2.5 text-xs font-medium text-faint">
       {text}
       <span className="text-soft tabular-nums">
-        {battingTeam} {runs}/{wickets}
+        {ball.score.battingTeam} {scoreText(ball.score)}
       </span>
     </p>
   )

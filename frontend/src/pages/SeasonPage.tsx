@@ -1,7 +1,9 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { Empty, Panel, QuietButton, Table, Waiting } from '../components'
+import PlayerName from '../features/PlayerName'
 import { api } from '../lib/api'
+import { scoreText } from '../lib/stats'
 import type { History, Season } from '../lib/types'
 
 export default function SeasonPage() {
@@ -71,7 +73,7 @@ function Leaders({ title, rows }: { title: string; rows: Leader[] }) {
           <li key={id} className="text-sm">
             <p className="mb-1.5 flex items-baseline justify-between gap-2">
               <span className="min-w-0 truncate">
-                {name} <span className="text-faint">{team}</span>
+                <PlayerName id={id} name={name} /> <span className="text-faint">{team}</span>
               </span>
               <span className="font-semibold tabular-nums">{value}</span>
             </p>
@@ -113,9 +115,9 @@ function Results() {
               {match.result}
               <span className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-faint tabular-nums">
                 <span>Match {match.loopNo}</span>
-                {match.scores.map(({ battingTeam, runs, wickets }) => (
-                  <span key={battingTeam}>
-                    {battingTeam} {runs}/{wickets}
+                {match.scores.map((score) => (
+                  <span key={score.battingTeam}>
+                    {score.battingTeam} {scoreText(score)}
                   </span>
                 ))}
               </span>

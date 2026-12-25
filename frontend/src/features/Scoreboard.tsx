@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { ballsLeft, batting, bowling, inningsBalls } from '../lib/stats'
-import type { MatchInfo } from '../lib/types'
+import type { MatchInfo, Person } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
 import Plates from './Plate'
+import PlayerName, { usePlayer } from './PlayerName'
 
 export function useMatchInfo() {
   const loopNo = useMatch((match) => match.loopNo) // a new T20 has other teams
@@ -14,8 +15,6 @@ export function useMatchInfo() {
     refetchInterval: 60_000, // the number of viewers
   }).data
 }
-
-const lastName = (name: string) => name.split(' ').at(-1)
 
 export default function Scoreboard() {
   const { connected, status, score, batters, bowler, balls } = useMatch()
@@ -63,13 +62,19 @@ export default function Scoreboard() {
 
       <p className="numerals flex items-end gap-[0.1em] text-[4.25rem] leading-none sm:text-[5rem]">
         <Plates value={score.runs} />
-        <span className="text-[0.5em] leading-[1.6] font-normal text-faint" aria-label="for">
-          /
-        </span>
-        <Plates value={score.wickets} />
+        {score.wickets < 10 && (
+          <>
+            <span className="text-[0.5em] leading-[1.6] font-normal text-faint" aria-label="for">
+              /
+            </span>
+            <Plates value={score.wickets} />
+          </>
+        )}
         <span className="ml-[0.22em] grid gap-1 self-center text-left font-sans text-xl leading-none font-semibold">
-          {score.overs}
-          <span className="text-xs font-medium text-faint">overs</span>
+          {score.wickets === 10 ? 'All out' : score.overs}
+          <span className="text-xs font-medium text-faint">
+            {score.wickets === 10 ? `in ${score.overs} overs` : 'overs'}
+          </span>
         </span>
       </p>
 
@@ -92,14 +97,14 @@ export default function Scoreboard() {
         )}
       </p>
 
-      <div className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-1 text-sm tabular-nums">
+      <div className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-1 text-sm tabular-nums *:pointer-events-auto">
         {/* In a fixed order. Otherwise they change places after every single */}
         {batters.toSorted((a, b) => a.id - b.id).map((batter) => {
           const own = innings && batting(innings, batter.id)
           const out = newest?.wicket?.playerOut.id === batter.id
           return (
             <span key={batter.id} className={out ? 'text-faint line-through' : 'text-soft'}>
-              {lastName(batter.name)}{' '}
+              <PlayerName {...batter} short />{' '}
               {own && (
                 <>
                   <b className="font-semibold text-ink">{own.runs}</b> ({own.balls})
@@ -110,7 +115,7 @@ export default function Scoreboard() {
         })}
         {bowler && (
           <span className="text-soft before:mr-5 before:text-faint before:content-['v']">
-            {lastName(bowler.name)}{' '}
+            <PlayerName {...bowler} short />{' '}
             {innings && (
               <b className="font-semibold text-ink">
                 {bowling(innings, bowler.id).wickets}/{bowling(innings, bowler.id).runs}
@@ -119,6 +124,8 @@ export default function Scoreboard() {
           </span>
         )}
       </div>
+
+      {newest && !newest.wicket && <DuelNow batter={newest.batter} bowler={newest.bowler} />}
 
       <div className="flex min-h-7 flex-wrap items-center justify-center gap-1.5">
         {thisOver.map((ball) => (
@@ -134,5 +141,21 @@ export default function Scoreboard() {
           `${newest.wicket ? 'Wicket. ' : ''}${score.battingTeam} ${score.runs} for ${score.wickets} after ${score.overs} overs`}
       </p>
     </section>
+  )
+}
+
+const ENOUGH = 6 // balls. Before that, it says nothing about the two
+
+/** What happened between these two in all matches so far. */
+function DuelNow({ batter, bowler }: { batter: Person; bowler: Person }) {
+  const { data } = usePlayer(batter.id)
+  const duel = data?.asBatter.find(({ id }) => id === bowler.id)
+  if (!duel || duel.balls < ENOUGH) return null
+  const [bat, bowl] = [batter, bowler].map(({ name }) => name.split(' ').at(-1))
+  return (
+    <p className="text-xs text-faint tabular-nums">
+      {bat} v {bowl}, all matches: {duel.runs} off {duel.balls},{' '}
+      {duel.outs === 0 ? 'never out' : duel.outs === 1 ? 'out once' : `out ${duel.outs} times`}
+    </p>
   )
 }

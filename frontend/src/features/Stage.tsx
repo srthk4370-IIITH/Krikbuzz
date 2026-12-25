@@ -44,8 +44,8 @@ export default function Stage({ inset, entering, replay }: Props) {
 
   const seq = shown?.seq
   useEffect(() => {
-    const ball = [...useMatch.getState().balls].find((one) => one.seq === seq)
-    if (ball) ground.current!.play(shotOf(ball))
+    if (shown) ground.current!.play(shotOf(shown))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each ball, not again when the AI's line arrives
   }, [seq])
 
   const shot = shown && shotOf(shown)

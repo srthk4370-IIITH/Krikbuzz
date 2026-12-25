@@ -101,6 +101,28 @@
   mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
 }
 
+/* A row that scrolls sideways fades at its right end, for as long as there is more. The row's own
+   scrolling moves the animation. If everything fits, or in an old browser, there is no fade */
+@property --fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@utility fade-more {
+  mask-image: linear-gradient(to right, black calc(100% - var(--fade)), transparent);
+  animation: more linear both;
+  animation-timeline: scroll(self inline);
+}
+@keyframes more {
+  from,
+  80% {
+    --fade: 48px;
+  }
+  to {
+    --fade: 0px;
+  }
+}
+
 /* ---------- One plate of the scoreboard: see features/Plate.tsx ---------- */
 
 .plate {

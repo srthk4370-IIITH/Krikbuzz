@@ -6,6 +6,7 @@ import { useSession } from './lib/session'
 import AuthPage from './pages/AuthPage'
 import MatchPage from './pages/MatchPage'
 import OldMatchPage from './pages/OldMatchPage'
+import PlayerPage from './pages/PlayerPage'
 import SeasonPage from './pages/SeasonPage'
 
 export default function App() {
@@ -17,6 +18,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/match/demo" replace />} />
           <Route path="/match/demo" element={<MatchPage />} />
           <Route path="/match/demo/history/:loopNo" element={<OldMatchPage />} />
+          <Route path="/player/:id" element={<PlayerPage />} />
           <Route path="/season" element={<SeasonPage />} />
           {/* key: a fresh form, without the error of the other page */}
           <Route path="/login" element={<AuthPage key="login" mode="login" />} />

@@ -25,7 +25,7 @@ export default function LeaderboardPanel() {
           </span>
         </p>
       )}
-      {data.leaderboard.length === 0 && <Empty>No points yet. The first over decides.</Empty>}
+      {data.leaderboard.length === 0 && <Empty>Nobody has points in this match yet. Guess the next over and be the first.</Empty>}
       <ol className="tabular-nums">
         {data.leaderboard.map((row) => (
           <motion.li

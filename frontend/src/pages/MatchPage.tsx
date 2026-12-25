@@ -14,8 +14,10 @@ import Scoreboard, { useMatchInfo } from '../features/Scoreboard'
 import ScorecardPanel from '../features/ScorecardPanel'
 import Stage from '../features/Stage'
 import { api } from '../lib/api'
+import { lastSeen, saveSeen, WORTH_IT } from '../lib/catchup'
 import { chatReply, connectionLost } from '../lib/chat'
 import { liveScorecard } from '../lib/lastScorecard'
+import { isVisible } from '../lib/watching'
 import { useSession } from '../lib/session'
 import { connect } from '../lib/socket'
 import type { Ball, Prediction } from '../lib/types'
@@ -207,7 +209,8 @@ function StatusLine() {
       </span>
       {loopNo && <span>Match {loopNo}</span>}
       {lastSeq !== null && <span>Ball {lastSeq.toLocaleString('en-IN')}</span>}
-      {viewers !== undefined && <span>{viewers} watching</span>}
+      {/* At least this fan: the server counts every 3 seconds, so its first answer can be 0 */}
+      {viewers !== undefined && <span>{Math.max(viewers, 1)} watching</span>}
       <span className="ml-auto">
         Drag the ground to turn it. Press <kbd className="font-sans text-soft">/</kbd> to ask.
       </span>
@@ -229,14 +232,31 @@ function useLiveMatch() {
     const keepScorecard = () =>
       queryClient.prefetchQuery({ queryKey: ['scorecard', 'now'], queryFn: liveScorecard })
 
-    return connect({
+    // What did the fan really see? A ball in a hidden tab doesn't count. When they come back, or
+    // open the page again, we offer what is in between
+    const seen = () => {
+      const { lastSeq, offerMissed } = useMatch.getState()
+      if (!isVisible() || lastSeq === null) return
+      const before = lastSeen()
+      if (before && lastSeq - before >= WORTH_IT) offerMissed(before, lastSeq)
+      saveSeen(lastSeq)
+    }
+    document.addEventListener('visibilitychange', seen)
+
+    const disconnect = connect({
       lastSeq: () => useMatch.getState().lastSeq,
       onConnection: (connected) => {
         setConnected(connected)
         if (!connected) connectionLost()
       },
       onMessage: (message) => {
+        const firstVisit = useMatch.getState().lastSeq === null
         receive(message)
+        // Not for a snapshot after a break: its missed balls follow, and receive() has made the offer
+        if (message.type === 'ball' ? isVisible() : message.type === 'snapshot' && firstVisit) {
+          if (message.type === 'ball') saveSeen(message.seq)
+          else seen()
+        }
         if (message.type === 'chat_sent' || message.type === 'chat_error') chatReply(message)
         // An over has been scored. The result first, from the guess we know: when a T20 has just
         // ended, the server already gives us the guesses of the next one
@@ -279,5 +299,9 @@ function useLiveMatch() {
         }
       },
     })
+    return () => {
+      document.removeEventListener('visibilitychange', seen)
+      disconnect()
+    }
   }, [queryClient])
 }

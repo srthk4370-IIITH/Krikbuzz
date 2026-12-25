@@ -3,8 +3,10 @@ import { useState } from 'react'
 import { Empty, Table, Tabs, Waiting } from '../components'
 import { api } from '../lib/api'
 import { lastScorecard, liveScorecard, timeText } from '../lib/lastScorecard'
+import { scoreText } from '../lib/stats'
 import type { Scorecard } from '../lib/types'
 import { useMatch } from '../store/match'
+import PlayerName from './PlayerName'
 
 /** The scorecard of the T20 now, or of an old one with loop. */
 export default function ScorecardPanel({ loop }: { loop?: string }) {
@@ -25,6 +27,7 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
   if (!data) return <Waiting error={error} retry={refetch} lines={8} />
   if (data.innings.length === 0) return <Empty>The scorecard starts with the first ball.</Empty>
 
+  const best = data.playerOfTheMatch
   const names: string[] = data.innings.map(({ number }) =>
     number === 1 ? 'First innings' : 'Second innings',
   )
@@ -42,10 +45,19 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
       {names.length > 1 && <Tabs label="Innings" names={names} open={open} onOpen={setChosen} />}
       <div>
         {data.result && <p className="mb-2 text-sm text-six">{data.result}</p>}
+        {best && (
+          <p className="mb-3 rounded-xl bg-fill px-3 py-2 text-sm text-soft">
+            Player of the match:{' '}
+            <b className="font-semibold text-ink">
+              <PlayerName {...best} />
+            </b>
+            <span className="tabular-nums">, {[best.batting, best.bowling].filter(Boolean).join(' and ')}</span>
+          </p>
+        )}
         <p className="flex items-baseline justify-between gap-3">
           <span className="font-semibold">{score.battingTeam}</span>
           <span className="numerals text-2xl leading-none">
-            {score.runs}/{score.wickets}{' '}
+            {scoreText(score)}{' '}
             <span className="font-sans text-sm font-normal text-faint">({score.overs})</span>
           </span>
         </p>
@@ -56,7 +68,7 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
           key: row.id,
           cells: [
             <span key="name" className={row.out ? 'text-soft' : 'font-medium'}>
-              {row.name}
+              <PlayerName {...row} />
               {row.onStrike && <span className="text-four"> *</span>}
               <span className="block text-xs font-normal text-faint">{row.howOut}</span>
             </span>,
@@ -75,7 +87,12 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
           {extras.total} ({extras.wides} wides, {extras.noballs} no-balls)
         </Fact>
         {yetToBat.length > 0 && (
-          <Fact name="Yet to bat">{yetToBat.map((player) => player.name).join(', ')}</Fact>
+          <Fact name="Yet to bat">{yetToBat.map((player, place) => (
+            <span key={player.id}>
+              {place > 0 && ', '}
+              <PlayerName {...player} />
+            </span>
+          ))}</Fact>
         )}
         {fallOfWickets.length > 0 && (
           <Fact name="Wickets fell">
@@ -89,7 +106,7 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
           rows={bowling.map((row) => ({
             key: row.id,
             cells: [
-              row.name,
+              <PlayerName key="name" {...row} />,
               row.overs,
               row.runs,
               <strong key="wickets" className="font-semibold text-ink">

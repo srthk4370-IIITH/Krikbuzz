@@ -27,6 +27,7 @@ from app.ingest.routes import router as ingest_router
 from app.logging import request_id, setup_logging
 from app.matches.routes import router as matches_router
 from app.matches.routes import season_router
+from app.players.routes import router as players_router
 from app.predictions.routes import router as predictions_router
 from app.push.routes import router as push_router
 from app.realtime import viewers
@@ -64,6 +65,7 @@ app.include_router(chat_router)
 app.include_router(ingest_router)
 app.include_router(matches_router)
 app.include_router(season_router)
+app.include_router(players_router)
 app.include_router(predictions_router)
 app.include_router(push_router)
 app.include_router(realtime_router)

@@ -72,7 +72,7 @@ export function Tabs<Name extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className="flex gap-0.5 overflow-x-auto rounded-xl bg-fill p-1 [scrollbar-width:none]"
+      className="fade-more flex gap-0.5 overflow-x-auto rounded-xl bg-fill p-1 [scrollbar-width:none]"
     >
       {names.map((name) => (
         <button

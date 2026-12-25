@@ -1300,7 +1300,9 @@ A refusal is still 200 with `refused: true`. 400 (empty or over 300 characters),
 | `GET /api/admin/reports?before=` | Admin |
 | `DELETE /api/admin/chat/:messageId` | Admin: status `deleted`, publish `chat_deleted` |
 | `POST`, `DELETE /api/admin/users/:id/chat-ban` | Admin |
-| `GET /api/push/key`, `POST`, `DELETE /api/push/subscriptions` | Fan |
+| `GET /api/push/key`, `POST`, `DELETE /api/push/subscriptions` | Fan. Built 26 Dec |
+| `GET /api/players/:id` | Our website. Built 26 Dec: season, career, last matches, duels |
+| `GET /api/matches/:id/predictions/crowd` | Fan, after their own guess. Built 26 Dec |
 
 ### 13.4 Internal endpoints
 
@@ -1942,7 +1944,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | Chat design | Better than a plain list |
 | The ground takes too much of the screen | Rethink the balance between the ground, the numbers and the graphs |
 | Settings | None yet. For example: intro, motion, the AI's lines, sound |
-| More kinds of graphs, from a list: click one to see it | Last |
+| ☑ More kinds of graphs, from a list: click one to see it | Runs per over, total, run rate, wagon wheel, partnerships |
 
 ### Tue 22 Dec: the cricket engine
 
@@ -2005,7 +2007,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☑ 5.2 | Ask: tools, agent (AskSheet comes with the polished website) | S | 17.2 | Top scorer is answered; nonsense is refused |
 | ☑ 5.3 | Innings summary and highlight cards | B | 17.4, 19.10 | They appear when an innings ends |
 | ☑ 5.4 | Manhattan and worm graphs | B | 19.9 | Both show live data |
-| ☐ 5.5 | PWA with offline scorecard | C | 19.12 | It works offline after one visit |
+| ☑ 5.5 | PWA with offline scorecard | C | 19.12 | It works offline after one visit |
 | ☐ 5.6 | Deploy; README and ARCHITECTURE first drafts | B | 26.1, 26.2 | **Every mandatory item works on the live link** |
 
 ### Sun 27 Dec: finish

@@ -146,6 +146,8 @@ export type Scorecard = {
   loopNo: number | null
   finished: boolean
   result: string | null
+  // By a formula, no AI. Not in the scorecards that were saved before 26 Dec
+  playerOfTheMatch?: (Person & { team: string; batting: string | null; bowling: string | null }) | null
   innings: {
     number: number
     score: Score // with the full team name
@@ -164,6 +166,9 @@ export type Graphs = {
     team: string
     manhattan: { over: number; runs: number; wickets: number }[]
     worm: { over: number; total: number }[]
+    wagonWheel: { batterId: number; zone: number; runs: number }[]
+    partnerships: { batterIds: number[]; runs: number; balls: number; out: boolean }[]
+    batters: Person[]
   }[]
 }
 
@@ -193,4 +198,54 @@ export type Season = {
   }[]
   topRuns: (Person & { team: string; runs: number })[]
   topWickets: (Person & { team: string; wickets: number })[]
+}
+
+export type Numbers = {
+  matches: number
+  batting: {
+    innings: number
+    runs: number
+    highest: number
+    average: number | null
+    strikeRate: number
+    fours: number
+    sixes: number
+    fifties: number
+  } | null
+  bowling: {
+    innings: number
+    overs: string
+    wickets: number
+    economy: number
+    best: string
+    dots: number
+  } | null
+}
+
+// Against one bowler, or against one batter
+export type Duel = Person & { team: string; balls: number; runs: number; outs: number }
+
+export type PlayerPage = Person & {
+  team: { short: string; name: string }
+  role: 'batter' | 'bowler' | 'allrounder' | 'keeper'
+  bats: 'right' | 'left'
+  bowls: string | null
+  knownFor: string
+  seasonNo: number
+  season: Numbers
+  career: Numbers
+  lastMatches: {
+    loopNo: number
+    against: string
+    live: boolean
+    batted: boolean
+    runs: number
+    balls: number
+    out: boolean
+    wickets: number
+    conceded: number
+    overs: string
+  }[]
+  asBatter: Duel[]
+  asBowler: Duel[]
 }

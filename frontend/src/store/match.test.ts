@@ -93,10 +93,11 @@ test("the AI's line replaces the ready-made one, only for its own ball", () => {
 })
 
 test('catch me up: offered after a break with enough balls, not on the first visit', () => {
-  const back = { ...snapshot(20), missed: 8 }
+  const back = { ...snapshot(30), missed: 18 }
   expect(afterMessage(EMPTY, back).missed).toBeNull()
   const state = { ...EMPTY, lastSeq: 12 }
-  expect(afterMessage(state, back).missed).toEqual({ after: 12, upTo: 20 })
+  expect(afterMessage(state, back).missed).toEqual({ after: 12, upTo: 30 })
   expect(afterMessage(state, { ...back, missed: 2 }).missed).toBeNull()
-  expect(afterMessage(state, { ...back, truncated: true }).missed).toBeNull()
+  // Longer than an hour: the server only has the last part, and we offer that
+  expect(afterMessage(state, { ...back, truncated: true }).missed).not.toBeNull()
 })

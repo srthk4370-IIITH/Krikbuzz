@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { Button } from '../components'
 import { api } from '../lib/api'
+import { scoreText } from '../lib/stats'
 import type { Ball, Summary } from '../lib/types'
 
 type Told = { summary: Summary; ball: Ball } // ball: the last one of that innings
@@ -24,7 +25,6 @@ export function useSummaries(balls: Ball[]): Told[] {
 }
 
 export default function SummaryCard({ summary, ball, onOpen }: Told & { onOpen: () => void }) {
-  const { battingTeam, runs, wickets } = ball.score
   return (
     <section
       aria-label={`Innings ${ball.innings} in short`}
@@ -33,7 +33,7 @@ export default function SummaryCard({ summary, ball, onOpen }: Told & { onOpen: 
       <p className="mb-1.5 flex justify-between gap-3 text-xs font-medium text-faint">
         The story of innings {ball.innings}
         <span className="text-soft tabular-nums">
-          {battingTeam} {runs}/{wickets}
+          {ball.score.battingTeam} {scoreText(ball.score)}
         </span>
       </p>
       <p className="line-clamp-3 text-pretty text-soft">{summary.text}</p>
