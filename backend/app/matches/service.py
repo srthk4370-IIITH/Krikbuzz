@@ -117,6 +117,22 @@ async def summaries(loop: models.Loop, innings: int | None) -> dict:
     }
 
 
+async def win_chances(loop: models.Loop) -> dict:
+    """The AI's estimates of one T20, in order. chance is for the first of the two teams."""
+    short_names = {team.id: team.short_name for team in await models.Team.all()}
+    first = loop.batting_first_id
+    second = loop.team_b_id if first == loop.team_a_id else loop.team_a_id
+    rows = await models.WinChance.filter(loop_id=loop.id).order_by("innings", "over")
+    return {
+        "loopNo": loop.loop_no,
+        "teams": [short_names[first], short_names[second]],
+        "points": [
+            {"innings": row.innings, "over": row.over, "chance": row.chance, "why": row.why}
+            for row in rows
+        ],
+    }
+
+
 # ---------- Finished T20s ----------
 
 

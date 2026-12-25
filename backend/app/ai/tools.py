@@ -80,7 +80,23 @@ async def get_current_match(state: MatchState) -> dict:
         if inn.target is not None:
             # Our sum, because the number check only knows numbers from a tool result
             match["now"]["runsNeeded"] = max(inn.target - inn.runs, 0)
+        chance = await win_chance(state)
+        if chance:
+            match["now"]["winChanceInPerCent"] = chance
     return without_ids(match)
+
+
+async def win_chance(state: MatchState) -> dict | None:
+    """The newest estimate for both teams: {"Terrace Tigers": 64, "Chai Tapri Chargers": 36}."""
+    loop = await service.find_loop(state.loop_no)
+    row = loop and await models.WinChance.filter(loop_id=loop.id).order_by("-innings", "-over").first()
+    if not row:
+        return None
+    first = state.innings[0]
+    return {
+        state.teams[first.batting_team]: row.chance,
+        state.teams[first.bowling_team]: 100 - row.chance,
+    }
 
 
 async def get_past_match(state: MatchState, match_no: int | None = None) -> dict:

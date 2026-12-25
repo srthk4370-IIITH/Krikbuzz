@@ -27,6 +27,7 @@ from tortoise.exceptions import DBConnectionError, IntegrityError, OperationalEr
 from app import models
 from app.ai.commentary import start_commentary
 from app.ai.summary import start_summary
+from app.ai.win_chance import start_win_chance
 from app.bus import MATCH_CHANNEL, bus
 from app.engine.rules import apply_ball, start_innings
 from app.engine.types import Ball, MatchState, Player
@@ -53,7 +54,15 @@ DATABASE_ERRORS = (
 )
 
 # READ: a list of functions, run in this order for every ball
-JOBS = [save_stats, score_over, finish, start_push, start_commentary, start_summary]
+JOBS = [
+    save_stats,
+    score_over,
+    finish,
+    start_push,
+    start_commentary,
+    start_win_chance,
+    start_summary,
+]
 
 watchdog = Watchdog("worker")
 doorbell = asyncio.Event()  # READ: a flag to wait for. listen() raises it, work() lowers it

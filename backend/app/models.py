@@ -193,6 +193,21 @@ class InningsSummary(Model):
         unique_together = (("loop", "innings"),)
 
 
+class WinChance(Model):
+    """The AI's estimate after one over: ai/win_chance.py."""
+
+    id = fields.IntField(primary_key=True)
+    loop = link("Loop")
+    innings = fields.SmallIntField()
+    over = fields.SmallIntField()
+    chance = fields.SmallIntField()  # per cent, for the team that batted first
+    why = fields.CharField(max_length=300)
+
+    class Meta:
+        table = "win_chances"
+        unique_together = (("loop", "innings", "over"),)
+
+
 class WorkerState(Model):
     """The worker's cursor: the last ball it fully processed."""
 

@@ -810,7 +810,7 @@ About 155 runs and 5 to 6 wickets an innings before adjustments.
    - Overs 16 to 20: six `× 1.8`, four `× 1.2`, wicket `× 1.5`, dot `× 0.85`
 3. **Chase:** `pressure = clamp(required_rate / 8, 0.6, 1.8)`
    - four, six: `× pressure`
-   - wicket: `× (1 + 0.7 × (pressure - 1))`
+   - wicket: `× 1.15 × pressure`: in proportion to the runs needed per over. Tuned on 26 Dec so that the chase wins 50% (before: 56%)
 4. Clamp every weight to at least 0.1, so nothing becomes impossible or negative.
 
 **No-ball, runs off the bat [Agreed]:** fixed odds, no adjustments: 0 runs 50, 1 run 30, four 12, six 8.
@@ -1301,6 +1301,7 @@ A refusal is still 200 with `refused: true`. 400 (empty or over 300 characters),
 | `DELETE /api/admin/chat/:messageId` | Admin: status `deleted`, publish `chat_deleted` |
 | `POST`, `DELETE /api/admin/users/:id/chat-ban` | Admin |
 | `GET /api/push/key`, `POST`, `DELETE /api/push/subscriptions` | Fan. Built 26 Dec |
+| `GET /api/matches/:id/win-chance?loop=` | Our website. Built 26 Dec: a chance after each over, with a sentence why |
 | `GET /api/players/:id` | Our website. Built 26 Dec: season, career, last matches, duels |
 | `GET /api/matches/:id/predictions/crowd` | Fan, after their own guess. Built 26 Dec |
 

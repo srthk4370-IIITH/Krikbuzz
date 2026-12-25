@@ -20,7 +20,8 @@ import { liveScorecard } from '../lib/lastScorecard'
 import { isVisible } from '../lib/watching'
 import { useSession } from '../lib/session'
 import { connect } from '../lib/socket'
-import type { Ball, Prediction } from '../lib/types'
+import type { Ball, Prediction, WinChance } from '../lib/types'
+import { withPoint } from '../lib/winChance'
 import { resultOf, useMatch } from '../store/match'
 
 // Loaded only when somebody opens the tab: the chart package is as big as the rest of the website
@@ -74,7 +75,7 @@ function Wide() {
   const [left, right] = roomy ? [392, 360] : [324, 304]
   // The ground stays clear of what floats over it
   const inset = useMemo(
-    () => ({ top: 292, right: right + 24, bottom: 124, left: left + 24 }),
+    () => ({ top: 330, right: right + 24, bottom: 124, left: left + 24 }),
     [left, right],
   )
   return (
@@ -270,6 +271,9 @@ function useLiveMatch() {
           askAgain('predictions', 'leaderboard')
         }
         if (message.type === 'innings_summary') askAgain('summary')
+        if (message.type === 'win_chance') {
+          queryClient.setQueryData<WinChance>(['win-chance', message.loopNo], (old) => withPoint(old, message))
+        }
         // Only for new balls. After a break, the missed ones come all at once
         if (message.type === 'ball' && message.seq > newest) {
           askAgain('scorecard')
@@ -286,7 +290,7 @@ function useLiveMatch() {
         // Every new connection starts with a snapshot. Get what we missed in the meantime
         if (message.type === 'snapshot') {
           newest = message.latestSeq
-          askAgain('chat', 'scorecard', 'graphs', 'match', 'summary', 'leaderboard', 'predictions')
+          askAgain('chat', 'scorecard', 'graphs', 'match', 'summary', 'leaderboard', 'predictions', 'win-chance')
           keepScorecard()
         }
         // The first visit: a snapshot has the score, but no balls. 140 are a whole innings, so the

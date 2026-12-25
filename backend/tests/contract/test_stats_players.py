@@ -42,3 +42,16 @@ def test_graphs_have_partnerships(api, old):  # noqa: F811
     for part, inn in zip(data["innings"], old.innings, strict=True):
         assert sum(pair["runs"] for pair in part["partnerships"]) == inn.runs
         assert {one["id"] for one in part["batters"]} == set(inn.batters)
+
+
+def test_win_chance(api, old):  # noqa: F811
+    """No AI in the tests, so these are the numbers of our own table."""
+    data = api.get(f"{MATCH}/win-chance", params={"loop": 1}).json()
+    assert data["loopNo"] == 1
+    assert len(data["teams"]) == 2
+    points = data["points"]
+    places = [(one["innings"], one["over"]) for one in points]
+    assert places == sorted(places) and len(places) >= 20
+    assert all(0 <= one["chance"] <= 100 and one["why"] for one in points)
+    assert points[-1]["chance"] in (0, 50, 100)
+    assert api.get(f"{MATCH}/win-chance", params={"loop": 99}).status_code == 404

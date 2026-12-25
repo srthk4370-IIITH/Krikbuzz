@@ -43,6 +43,16 @@ def error(job) -> str:
     return str(caught.value)
 
 
+@pytest.fixture(autouse=True)
+def no_win_chance(monkeypatch):
+    """It comes from the database, and there is none here."""
+
+    async def win_chance(state):
+        return None
+
+    monkeypatch.setattr("app.ai.tools.win_chance", win_chance)
+
+
 # ---------- Step 1: find_players ----------
 
 

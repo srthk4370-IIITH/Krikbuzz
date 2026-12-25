@@ -34,7 +34,7 @@ def test_odds_multiply_skill_phase_and_chase():
     edge = 0.01
     weights = outcome_weights(batter, bowler, over=18, required_rate=16)
     assert weights["six"] == pytest.approx(5 * (1 + 0.6 * edge) * 1.8 * 1.8)
-    assert weights["wicket"] == pytest.approx(4.5 * (1 - 0.6 * edge) * 1.5 * 1.56)
+    assert weights["wicket"] == pytest.approx(4.5 * (1 - 0.6 * edge) * 1.5 * 1.15 * 1.8)
     assert weights["dot"] == pytest.approx(33 * (1 - 0.25 * edge) * 0.85)
 
 

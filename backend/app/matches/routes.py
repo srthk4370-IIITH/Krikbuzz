@@ -6,6 +6,7 @@
     GET /api/matches/demo/scorecard?loop=3  the full scorecard. Without loop: the T20 now
     GET /api/matches/demo/graphs?innings=1  runs per over, running total, wagon wheel
     GET /api/matches/demo/summary?innings=1  what the AI wrote when an innings ended
+    GET /api/matches/demo/win-chance?loop=3  who will win, after each over
     GET /api/matches/demo/history           finished T20s, newest first
     GET /api/season?season=2                points table and best players
 
@@ -176,6 +177,25 @@ async def get_summary(
     if row is None:
         raise no_such_loop(loop)
     return await service.summaries(row, innings)
+
+
+@router.get("/{match_id}/win-chance")
+async def get_win_chance(match_id: str, loop: Positive = None):
+    check_match(match_id)
+    check_ready()
+    if loop is None:
+        if live.state is None:
+            return {"loopNo": None, "teams": [], "points": []}
+        loop = live.state.loop_no
+
+    async def load():
+        row = await service.find_loop(loop)
+        if row is None:
+            raise no_such_loop(loop)
+        return await service.win_chances(row)
+
+    # Short: the website asks once, and then gets every new point through the WebSocket
+    return await remember(("win-chance", loop), load, 2)
 
 
 @router.get("/{match_id}/history")

@@ -71,6 +71,7 @@ export type Message =
   | ({ type: 'leaderboard' } & OverResult)
   | ({ type: 'chat' } & ChatMessage)
   | ({ type: 'innings_summary'; loopNo: number } & Summary)
+  | ({ type: 'win_chance'; loopNo: number } & WinPoint)
   | ChatReply
 
 // Our code picks the three, the AI writes the captions: backend/app/ai/highlights.py
@@ -95,6 +96,10 @@ export type Highlight = { caption: string } & (
     } & Person)
 )
 export type Summary = { innings: number; text: string; highlights: Highlight[] }
+
+// After one over: how likely the first of the two teams wins, in per cent, and a sentence why
+export type WinPoint = { innings: number; over: number; chance: number; why: string }
+export type WinChance = { loopNo: number | null; teams: string[]; points: WinPoint[] }
 
 export type MatchInfo = { teams: { short: string; name: string }[]; viewers: number }
 

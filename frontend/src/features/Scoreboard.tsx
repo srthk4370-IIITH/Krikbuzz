@@ -6,6 +6,7 @@ import { useMatch } from '../store/match'
 import BallChip from './BallChip'
 import Plates from './Plate'
 import PlayerName, { usePlayer } from './PlayerName'
+import WinBar from './WinBar'
 
 export function useMatchInfo() {
   const loopNo = useMatch((match) => match.loopNo) // a new T20 has other teams
@@ -96,6 +97,8 @@ export default function Scoreboard() {
           </>
         )}
       </p>
+
+      <WinBar />
 
       <div className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-1 text-sm tabular-nums *:pointer-events-auto">
         {/* In a fixed order. Otherwise they change places after every single */}

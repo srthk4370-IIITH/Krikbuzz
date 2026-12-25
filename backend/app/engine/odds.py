@@ -54,4 +54,6 @@ def _adjust_for_chase(weights: dict[str, float], required_rate: float) -> None:
     pressure = min(max(0.6, required_rate / 8), 1.8)
     weights["four"] *= pressure
     weights["six"] *= pressure
-    weights["wicket"] *= 1 + 0.7 * (pressure - 1)
+    # In proportion to the runs needed per over. 1.15 is tuned: the chase then wins 50%. With the
+    # softer 1 + 0.7 * (pressure - 1) from before, it won 56%
+    weights["wicket"] *= 1.15 * pressure

@@ -18,6 +18,7 @@ import { rateRows, rowsOf } from '../lib/graphs'
 import { landing } from '../lib/shots'
 import type { Graphs } from '../lib/types'
 import PlayerName from './PlayerName'
+import WinChance from './WinChance'
 
 type Innings = Graphs['innings'][number]
 
@@ -47,8 +48,9 @@ const LEGEND = {
   formatter: (name: string) => <span className="text-soft">{name}</span>,
 } as const
 
-const KINDS: Record<string, (props: { innings: Innings[] }) => ReactNode> = {
+const KINDS: Record<string, (props: { innings: Innings[]; loop?: string }) => ReactNode> = {
   'Runs per over': RunsPerOver,
+  'Win chance': WinChance,
   Total: Total,
   'Run rate': RunRate,
   'Wagon wheel': WagonWheel,
@@ -71,7 +73,7 @@ export default function GraphsPanel({ loop }: { loop?: string }) {
     <>
       <Choice label="Kind of graph" names={Object.keys(KINDS).map((name) => ({ key: name, name }))} chosen={kind} onChoose={setKind} />
       <section key={kind} className="mt-5 animate-arrive" aria-label={kind}>
-        <Graph innings={data.innings} />
+        <Graph innings={data.innings} loop={loop} />
       </section>
     </>
   )
