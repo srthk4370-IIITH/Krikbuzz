@@ -12,7 +12,6 @@ export default function LeaderboardPanel() {
   const { data, error, refetch } = useQuery({
     queryKey: ['leaderboard', loopNo, userId],
     queryFn: () => api<Leaderboard>('/api/matches/demo/leaderboard'),
-    refetchInterval: 30_000,
   })
   if (!data) return <Waiting error={error} retry={refetch} />
 

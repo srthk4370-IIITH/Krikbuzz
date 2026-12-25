@@ -60,7 +60,6 @@ function useMyGuesses(loggedIn = true) {
   return useQuery({
     queryKey: ['predictions', loopNo],
     queryFn: () => api<{ predictions: Prediction[] }>('/api/matches/demo/predictions/me'),
-    refetchInterval: 15_000, // if an innings ends early, nobody tells us that a guess is void
     enabled: loggedIn,
   })
 }

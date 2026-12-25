@@ -13,6 +13,32 @@ export interface Env {
   FLOOD: RateLimit
 }
 
+// What everybody may call: the contest's endpoints (PRD 28.3). The rest is only for our own website
+const OPEN = [
+  /^GET \/api\/health$/,
+  /^POST \/api\/auth\/(signup|login)$/,
+  /^GET \/api\/matches$/,
+  /^GET \/api\/matches\/[^/]+\/(balls|leaderboard)$/,
+  /^POST \/api\/matches\/[^/]+\/(predictions|chat|ask|simulate)$/,
+  /^GET \/ws$/,
+]
+
+function isOpen(method: string, path: string): boolean {
+  // Two methods that only ask about another one. HEAD: does this link work? OPTIONS: a browser
+  // asks if a page of another website may call us, before it does. Some API testers are websites
+  const real = { HEAD: ['GET'], OPTIONS: ['GET', 'POST'] }[method] ?? [method]
+  return real.some((one) => OPEN.some((open) => open.test(`${one} ${path}`)))
+}
+
+/** Does this come from a page of our own website? The browser writes this header, and a page can't
+    change it. A script can write what it wants: this is a fence, not a lock. What needs a lock
+    needs a login. Referer is for browsers that are too old for the header. */
+function fromOurWebsite(request: Request, url: URL): boolean {
+  const site = request.headers.get('sec-fetch-site')
+  if (site) return site === 'same-origin'
+  return (request.headers.get('referer') ?? '').startsWith(`${url.origin}/`)
+}
+
 // The same shape as every error of our backend, so the website can show it
 function error(status: number, code: string, message: string, headers = {}): Response {
   return Response.json({ error: { code, message } }, { status, headers })
@@ -34,6 +60,10 @@ export default {
       return error(429, 'TOO_FAST', 'Too many requests. Try again in a minute.', {
         'Retry-After': '60',
       })
+    }
+
+    if (!isOpen(request.method, url.pathname) && !fromOurWebsite(request, url)) {
+      return error(404, 'NOT_FOUND', 'Not Found')
     }
 
     // The same request, only to another address: method, body and headers stay, also the

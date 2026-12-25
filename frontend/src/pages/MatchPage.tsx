@@ -258,10 +258,15 @@ function useLiveMatch() {
             keepScorecard()
           }
         }
+        // All out in over 15: a guess for over 16 is void now, and no message says so. The worker
+        // marks it a moment after the ball, so we wait a little
+        if (message.type === 'ball' && message.seq > newest && message.events.includes('innings_end')) {
+          setTimeout(() => askAgain('predictions'), 3000)
+        }
         // Every new connection starts with a snapshot. Get what we missed in the meantime
         if (message.type === 'snapshot') {
           newest = message.latestSeq
-          askAgain('chat', 'scorecard', 'graphs', 'match', 'summary')
+          askAgain('chat', 'scorecard', 'graphs', 'match', 'summary', 'leaderboard', 'predictions')
           keepScorecard()
         }
         // The first visit: a snapshot has the score, but no balls. 140 are a whole innings, so the

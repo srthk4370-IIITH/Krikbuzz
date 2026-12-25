@@ -1628,9 +1628,14 @@ In a sense: we fetch facts first, then generate. But we fetch with **functions o
 | Top 10 leaderboard | Backend memory | `leaderboard` message |
 | Website files | Cloudflare | Deploy; names contain a hash |
 | `index.html` | Cloudflare, no cache | Deploy |
-| Last scorecard | Phone's service worker | Each online visit |
+| Last scorecard | The browser's `localStorage` | Each connection and each over |
+| Graphs of the live T20 | Backend memory, `cache.py` | Each ball (its number is in the key) |
+| Season | Backend memory | After 5 seconds |
+| Finished T20s: scorecard, graphs | Backend memory 1 hour, browser 1 day | Never change |
 
-**Not cached:** the season table (three small queries, and only when somebody opens the page). Ask answers (the match changes every 2.5 seconds). **Not in Redis:** the scorecard (each backend already builds it; a Redis copy would be slower and could disagree).
+**One read for many [Agreed 26 Dec]:** when an over ends, all fans ask in the same moment. `remember()` saves the running task, so only the first one goes to Postgres.
+
+**Not cached:** Ask answers (the match changes every 2.5 seconds). **Not in Redis:** the scorecard (each backend already builds it; a Redis copy would be slower and could disagree).
 
 ---
 
@@ -2161,6 +2166,8 @@ The judges will most likely call the REST endpoints directly, with Postman or a 
 | `POST /api/matches/:id/ask` | Fan | Yes |
 | `POST /api/matches/:id/simulate` | Admin | Yes |
 | `WS /ws?matchId=<id>&since=<seq>` | All | Yes |
+
+**Only these are open [Agreed 25 Dec].** The Cloudflare Worker answers 404 to outsiders for everything else, and recognises our own website by the header `Sec-Fetch-Site`. A script can fake it: a fence, not a lock.
 
 Before submitting, on the **live link** (through Cloudflare, not only on the laptop):
 

@@ -11,7 +11,8 @@
 
 The WebSocket tells fans what happens. Here they ask, and get one answer. The live match comes
 from the same place for both: this backend's memory (live, in realtime/state.py). So no database,
-and no await. Old T20s, the graphs and the season come from the database, in service.py.
+and no await. Old T20s, the graphs and the season come from the database, in service.py, and
+remember() keeps them for a while, so many fans cost one read (cache.py).
 """
 
 import json
@@ -19,6 +20,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
 
+from app.cache import remember
 from app.engine.fixtures import fixture
 from app.engine.scorecard import scorecard
 from app.errors import AppError
@@ -34,6 +36,9 @@ season_router = APIRouter()  # /api/season has another beginning
 Positive = Annotated[int | None, Query(ge=1, le=1_000_000)]
 
 MATCH_NAME = "Krikbuzz Gully League"
+
+HOUR = 3600  # seconds
+FOREVER = {"Cache-Control": "private, max-age=86400"}  # a finished T20: the browser keeps it a day
 
 
 def check_ready() -> None:
@@ -106,22 +111,31 @@ async def get_balls(match_id: str, since: Annotated[int, Query(ge=0)] = 0):
 
 
 @router.get("/{match_id}/scorecard")
-async def get_scorecard(match_id: str, loop: Positive = None):
+async def get_scorecard(match_id: str, response: Response, loop: Positive = None):
     check_match(match_id)
     check_ready()
     if live.state is None:  # before the very first ball
         return {"loopNo": None, "finished": False, "result": None, "innings": []}
     if loop is None or loop == live.state.loop_no:
         return scorecard(live.state)
-    old = await service.find_loop(loop)
-    if old is None or old.scorecard is None:
-        raise no_such_loop(loop)
-    return old.scorecard  # saved once, when it ended
+
+    async def load():
+        old = await service.find_loop(loop)
+        if old is None or old.scorecard is None:
+            raise no_such_loop(loop)
+        return old.scorecard  # saved once, when it ended
+
+    card = await remember(("scorecard", loop), load, HOUR)
+    response.headers.update(FOREVER)
+    return card
 
 
 @router.get("/{match_id}/graphs")
 async def get_graphs(
-    match_id: str, innings: Annotated[int | None, Query(ge=1, le=2)] = None, loop: Positive = None
+    match_id: str,
+    response: Response,
+    innings: Annotated[int | None, Query(ge=1, le=2)] = None,
+    loop: Positive = None,
 ):
     check_match(match_id)
     check_ready()
@@ -129,10 +143,23 @@ async def get_graphs(
         if live.state is None:
             return {"loopNo": None, "innings": []}
         loop = live.state.loop_no
-    row = await service.find_loop(loop)
-    if row is None:
-        raise no_such_loop(loop)
-    return await service.graphs(row, innings)
+
+    async def load():
+        row = await service.find_loop(loop)
+        if row is None:
+            raise no_such_loop(loop)
+        return await service.graphs(row, None)
+
+    # The live T20 has the newest ball in its key. So the next ball makes a new key, and nobody
+    # gets graphs without it. A finished T20 never changes
+    if live.state and loop < live.state.loop_no:
+        data = await remember(("graphs", loop), load, HOUR)
+        response.headers.update(FOREVER)
+    else:
+        data = await remember(("graphs", loop, live.last_seq), load, 10)
+    if innings is None:
+        return data
+    return data | {"innings": [part for part in data["innings"] if part["innings"] == innings]}
 
 
 @router.get("/{match_id}/summary")
@@ -165,7 +192,9 @@ async def get_season(season: Positive = None):
     now = fixture(live.state.loop_no).season_no if live.state else 1
     if season is not None and season > now:
         raise AppError(404, "NOT_FOUND", f"Season {season} hasn't started yet.")
-    return await service.season(season or now)
+    number = season or now
+    # Not by ball, as the graphs: the worker saves its numbers a moment after the ball
+    return await remember(("season", number), lambda: service.season(number), 5)
 
 
 def no_such_loop(loop: int) -> AppError:

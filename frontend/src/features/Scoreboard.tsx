@@ -11,7 +11,7 @@ export function useMatchInfo() {
   return useQuery({
     queryKey: ['match', loopNo],
     queryFn: () => api<MatchInfo>('/api/matches/demo'),
-    refetchInterval: 30_000,
+    refetchInterval: 60_000, // the number of viewers
   }).data
 }
 
