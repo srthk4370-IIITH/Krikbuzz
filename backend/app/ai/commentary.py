@@ -77,7 +77,10 @@ def short_name(ball: models.Ball) -> str:
 async def recent_balls(loop_id: int, ball: Ball) -> list[models.Ball]:
     """The 6 balls before this one in the same innings, oldest first."""
     rows = (
-        await models.Ball.filter(loop_id=loop_id, innings=ball.innings, seq__lt=ball.seq)
+        # match_id is only for speed: the index is on (match_id, seq)
+        await models.Ball.filter(
+            match_id="demo", loop_id=loop_id, innings=ball.innings, seq__lt=ball.seq
+        )
         .order_by("-seq")
         .limit(6)
     )

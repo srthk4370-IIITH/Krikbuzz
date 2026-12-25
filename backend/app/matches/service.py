@@ -72,6 +72,23 @@ def innings_graphs(balls: list) -> dict:
     return {"manhattan": manhattan, "worm": worm, "wagonWheel": wagon_wheel}
 
 
+# ---------- Summaries ----------
+
+
+async def summaries(loop: models.Loop, innings: int | None) -> dict:
+    """What the AI wrote about this T20. Empty if nobody was watching when an innings ended."""
+    query = models.InningsSummary.filter(loop_id=loop.id)
+    if innings is not None:
+        query = query.filter(innings=innings)
+    return {
+        "loopNo": loop.loop_no,
+        "summaries": [
+            {"innings": row.innings, "text": row.text, "highlights": row.highlights}
+            for row in await query.order_by("innings")
+        ],
+    }
+
+
 # ---------- Finished T20s ----------
 
 

@@ -13,7 +13,7 @@ Start at the bottom and go up. Each function calls the ones above it:
       work            read new balls, process them, wait for the bell
         load_progress   where is the bookmark? What was the score there?
         process         one ball: count it, run the jobs, move the bookmark
-          run_jobs        stats, points, end of innings and match, commentary
+          run_jobs        stats, points, end of innings and match, commentary, summary
 """
 
 import asyncio
@@ -26,6 +26,7 @@ from tortoise.exceptions import DBConnectionError, IntegrityError, OperationalEr
 
 from app import models
 from app.ai.commentary import start_commentary
+from app.ai.summary import start_summary
 from app.bus import MATCH_CHANNEL, bus
 from app.engine.rules import apply_ball, start_innings
 from app.engine.types import Ball, MatchState, Player
@@ -51,7 +52,7 @@ DATABASE_ERRORS = (
 )
 
 # READ: a list of functions, run in this order for every ball
-JOBS = [save_stats, score_over, finish, start_commentary]
+JOBS = [save_stats, score_over, finish, start_commentary, start_summary]
 
 watchdog = Watchdog("worker")
 doorbell = asyncio.Event()  # READ: a flag to wait for. listen() raises it, work() lowers it

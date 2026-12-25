@@ -67,6 +67,21 @@ def test_step3_with_redis(monkeypatch):
     assert redis.values[0] == "rl:ask:rohan"
 
 
+def test_with_redis_away_we_count_in_memory(monkeypatch):
+    class Away:
+        async def eval(self, *_):
+            raise ConnectionError("no Redis")
+
+    monkeypatch.setattr(rate_limit, "client", Away())
+
+    async def ask_six_times():
+        return [await rate_limit.seconds_to_wait("rohan", ASK) for _ in range(6)]
+
+    *first_five, sixth = asyncio.run(ask_six_times())
+    assert first_five == [0] * 5
+    assert 50 < sixth <= 60
+
+
 def test_step4_the_sixth_question_never_reaches_the_ai(monkeypatch):
     asked = []
 

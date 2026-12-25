@@ -1599,15 +1599,15 @@ return refusal
 2. The LLM writes the summary and three captions:
    ```
    You are {name}, a cricket commentator. {style}
-   Summarise this innings in 2 to 3 sentences, then write one caption of at
+   Tell the story of the innings in 100 to 150 words [Agreed 25 Dec], then write one caption of at
    most 12 words for each highlight, in the order given.
    Use only the facts in the JSON. Do not add numbers, records or history.
    Reply as JSON: {"summary": "...", "captions": ["...", "...", "..."]}
    ```
-3. Parse the JSON; number check; template on any failure.
+3. Parse the JSON; number check; one more try on any failure. No template [Agreed 25 Dec]: then there is no summary. Only while somebody watches.
 4. Save to `innings_summaries` (unique, so a repeat does nothing) and publish.
 
-`highlights` also stores the animation data: runs per ball of the best over, zones of the top knock's scoring shots, the best spell's wickets.
+The exact prompt is in `ai/summary.py`. `highlights` also stores the animation data: runs per ball of the best over, zones of the top knock's scoring shots, the best spell's wickets.
 
 ### 17.5 Is this RAG?
 
@@ -1968,7 +1968,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 | ☑ 1.4 | `odds.py`, `selection.py`, `bowl.py`; `seed_data.json` (C) for real players to test with | S | 7.7, 8.4 to 8.6 | A script plays one full match |
 | ☑ 1.5 | `fixtures.py`, `scorecard.py` | S | 8.7, 8.8 | The script prints a believable scorecard |
 | ☐ 1.6 | 1,000-match test and tuning script | B | 8.4, 22.1 | No rule breaks; innings average 140 to 175 |
-| ☐ 1.7 | Supabase project; `config.py`, `db.py` (C); `models.py` (S); first migration; `seed.py` (C) | B | 7 | Tables and players exist locally and on Supabase |
+| ☑ 1.7 | Supabase project; `config.py`, `db.py` (C); `models.py` (S); first migration; `seed.py` (C) | B | 7 | Tables and players exist locally and on Supabase |
 
 **If today runs out:** 1.7 moves to tomorrow morning. 1.2 and 1.3 must be finished today.
 

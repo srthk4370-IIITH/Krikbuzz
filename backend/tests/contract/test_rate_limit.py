@@ -69,10 +69,13 @@ def test_step2_redis_forgets_fans_who_left():
     with_redis(test)
 
 
-def test_without_redis_the_chat_goes_on():
+def test_with_redis_away_each_backend_counts_itself():
     async def test() -> None:
+        rate_limit.sent.clear()
         rate_limit.client = redis.from_url("redis://127.0.0.1:1")
-        assert await rate_limit.seconds_to_wait("rohan") == 0
+        answers = [await rate_limit.seconds_to_wait("rohan", rate_limit.ASK) for _ in range(6)]
+        assert answers[:5] == [0] * 5
+        assert answers[5] > 0
         await rate_limit.client.aclose()
 
     asyncio.run(test())

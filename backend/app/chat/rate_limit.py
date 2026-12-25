@@ -20,7 +20,7 @@ We remember WHEN each fan sent their last messages, in milliseconds. Rohan's lis
                  and the list becomes [3000, 4000, 6000, 8000, 11000]
 
 The logic is here twice:
-    count_in_memory   in Python, with a normal list. Used in tests, when there is no Redis
+    count_in_memory   in Python, with a normal list. Used when Redis is away, and in tests
     count_in_redis    the same steps for Redis. We have two backends, and they must share one
                       list. Otherwise a fan gets 5 messages from each
 """
@@ -103,14 +103,14 @@ async def seconds_to_wait(user_id: str, limit: Limit = CHAT) -> int:
     if client is None:
         wait = count_in_memory(user_id, now, limit)
     else:
-        # Without Redis nobody is refused. A chat that stops because the counter is
-        # gone would be worse than a chat with a few messages too many
+        # Redis is away: each backend counts for itself. A fan with a connection to both could
+        # get twice as many, but nobody is refused by mistake, and nobody is without a limit
         try:
             async with asyncio.timeout(1):
                 wait = await count_in_redis(user_id, now, limit)
         except (RedisError, OSError, TimeoutError) as error:
-            log.warning("No rate limit, Redis is away", extra={"why": repr(error)})
-            return 0
+            log.warning("Counting in memory, Redis is away", extra={"why": repr(error)})
+            wait = count_in_memory(user_id, now, limit)
     return math.ceil(wait / 1000)  # rounded up: 1.2 seconds is "wait 2"
 
 

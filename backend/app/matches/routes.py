@@ -5,6 +5,7 @@
     GET /api/matches/demo                   the same, with batters, bowler and the open over
     GET /api/matches/demo/scorecard?loop=3  the full scorecard. Without loop: the T20 now
     GET /api/matches/demo/graphs?innings=1  runs per over, running total, wagon wheel
+    GET /api/matches/demo/summary?innings=1  what the AI wrote when an innings ended
     GET /api/matches/demo/history           finished T20s, newest first
     GET /api/season?season=2                points table and best players
 
@@ -132,6 +133,22 @@ async def get_graphs(
     if row is None:
         raise no_such_loop(loop)
     return await service.graphs(row, innings)
+
+
+@router.get("/{match_id}/summary")
+async def get_summary(
+    match_id: str, innings: Annotated[int | None, Query(ge=1, le=2)] = None, loop: Positive = None
+):
+    check_match(match_id)
+    check_ready()
+    if loop is None:
+        if live.state is None:
+            return {"loopNo": None, "summaries": []}
+        loop = live.state.loop_no
+    row = await service.find_loop(loop)
+    if row is None:
+        raise no_such_loop(loop)
+    return await service.summaries(row, innings)
 
 
 @router.get("/{match_id}/history")

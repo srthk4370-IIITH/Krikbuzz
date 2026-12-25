@@ -4,6 +4,7 @@ import pytest
 
 from app.engine.fixtures import InningsTotal, points_table
 from app.engine.scorecard import scorecard
+from tests.contract.conftest import sql
 from tests.contract.test_basics import error_code
 
 MATCH = "/api/matches/demo"
@@ -51,6 +52,21 @@ def test_graphs(api, old):
     only = api.get(f"{MATCH}/graphs", params={"loop": 1, "innings": 2}).json()
     assert only["innings"] == data["innings"][1:]
     assert api.get(f"{MATCH}/graphs").json()["loopNo"] == 2
+
+
+def test_summary(api, old):
+    """No AI in the tests, so we save one ourselves."""
+    empty = api.get(f"{MATCH}/summary", params={"loop": 1})
+    assert empty.json() == {"loopNo": 1, "summaries": []}
+    sql(
+        "INSERT INTO innings_summaries (loop_id, innings, text, highlights, source, created_at) "
+        "SELECT id, 1, 'Rawat did it.', '[{\"kind\": \"best_over\"}]', 'ai', now() "
+        "FROM loops WHERE loop_no = 1"
+    )
+    one = {"innings": 1, "text": "Rawat did it.", "highlights": [{"kind": "best_over"}]}
+    assert api.get(f"{MATCH}/summary", params={"loop": 1}).json()["summaries"] == [one]
+    assert api.get(f"{MATCH}/summary", params={"loop": 1, "innings": 2}).json()["summaries"] == []
+    assert api.get(f"{MATCH}/summary", params={"loop": 99}).status_code == 404
 
 
 def test_history(api, old):
