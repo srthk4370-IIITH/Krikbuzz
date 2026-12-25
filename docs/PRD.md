@@ -200,7 +200,7 @@ Each process runs **one event loop on one thread**. Tasks switch only at `await`
 |---|---|
 | Code without `await` runs without interruption | So no locks are needed around shared memory |
 | **Never block the loop.** No `time.sleep`, no blocking HTTP, no heavy loops | While it is blocked, no fan receives anything |
-| Blocking libraries (`firebase-admin`, `pywebpush`) run through `asyncio.to_thread()` | Moves the wait off the loop |
+| Blocking libraries (`firebase-admin`) run through `asyncio.to_thread()` | Moves the wait off the loop |
 | Threads never touch shared state | Return the result; the loop applies it |
 | Use async clients: `redis.asyncio`, `AsyncOpenAI`, `httpx.AsyncClient` | They don't block |
 | One Uvicorn worker per container | Each worker would be a separate process with its own memory |
@@ -250,7 +250,7 @@ Use the latest stable version of each at setup; `uv.lock` and `package-lock.json
 | `firebase-admin` | Create users, set claims, verify tokens |
 | `openai` | `AsyncOpenAI` for chat, tools and moderation |
 | `pydantic-settings` | Settings from environment |
-| `pywebpush` | Push alerts, later |
+| `pywebpush` | Push alerts. Its async version, so no thread is needed |
 | Dev: `pytest`, `pytest-asyncio`, `ruff`, `websockets` | Tests, lint, load test client |
 
 ### Frontend (Node 20+)
@@ -1731,7 +1731,7 @@ Written: `features/Story.tsx`. Four full-screen slides: first the AI's text, whi
 
 ### 19.12 PWA (bonus)
 
-`vite-plugin-pwa` generates the manifest and service worker. Precache the app files; save the last scorecard response. Offline: show it with "Offline · score from 4:32 PM". Never cache `/ws` or show old data as live. Icons 192 and 512 px.
+`vite-plugin-pwa` generates the manifest and service worker. Precache the app files; save the last scorecard response. The last scorecard is in `localStorage`, not in the service worker. Offline: show it with "Offline · score from 4:32 PM". Never cache `/ws` or show old data as live. Icons 192 and 512 px.
 
 ### 19.13 Voice Ask (bonus)
 
@@ -1739,7 +1739,7 @@ Written: `features/Story.tsx`. Four full-screen slides: first the AI's text, whi
 
 ### 19.14 Wicket push (bonus)
 
-VAPID keys; `GET /api/push/key`; after a tap, `Notification.requestPermission()`, subscribe, `POST` the subscription. The worker sends on wickets with `tag: "wicket"` so new alerts replace old ones. iPhone requires the app to be installed first.
+VAPID keys (`scripts/make_push_keys.py`); only the known push services are accepted as an address; `GET /api/push/key`; after a tap, `Notification.requestPermission()`, subscribe, `POST` the subscription. Alerts are for one T20 and end with it. The worker sends on wickets with `tag: "wicket"` so new alerts replace old ones. iPhone requires the app to be installed first.
 
 ---
 

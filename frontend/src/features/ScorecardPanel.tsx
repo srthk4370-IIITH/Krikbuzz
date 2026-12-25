@@ -2,15 +2,24 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Empty, Table, Tabs, Waiting } from '../components'
 import { api } from '../lib/api'
+import { lastScorecard, liveScorecard, timeText } from '../lib/lastScorecard'
 import type { Scorecard } from '../lib/types'
+import { useMatch } from '../store/match'
 
 /** The scorecard of the T20 now, or of an old one with loop. */
 export default function ScorecardPanel({ loop }: { loop?: string }) {
-  const query = loop ? `?loop=${encodeURIComponent(loop)}` : ''
-  const { data, error, refetch } = useQuery({
+  const connected = useMatch((match) => match.connected)
+  const { data: fresh, error, refetch } = useQuery({
     queryKey: ['scorecard', loop ?? 'now'],
-    queryFn: () => api<Scorecard>(`/api/matches/demo/scorecard${query}`),
+    queryFn: () =>
+      loop
+        ? api<Scorecard>(`/api/matches/demo/scorecard?loop=${encodeURIComponent(loop)}`)
+        : liveScorecard(),
   })
+  // No network: the last one this browser has seen, and we say from when it is
+  const offline = !loop && !connected && (error !== null || !navigator.onLine)
+  const saved = offline ? lastScorecard() : null
+  const data = fresh ?? saved?.card
   const [chosen, setChosen] = useState<string | null>(null) // null: the innings that is on
 
   if (!data) return <Waiting error={error} retry={refetch} lines={8} />
@@ -25,6 +34,11 @@ export default function ScorecardPanel({ loop }: { loop?: string }) {
 
   return (
     <div className="grid gap-5">
+      {saved && (
+        <p role="status" className="rounded-xl bg-fill px-3 py-2 text-sm text-six">
+          Offline · score from {timeText(saved.at)}
+        </p>
+      )}
       {names.length > 1 && <Tabs label="Innings" names={names} open={open} onOpen={setChosen} />}
       <div>
         {data.result && <p className="mb-2 text-sm text-six">{data.result}</p>}

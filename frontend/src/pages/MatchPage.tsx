@@ -15,6 +15,7 @@ import ScorecardPanel from '../features/ScorecardPanel'
 import Stage from '../features/Stage'
 import { api } from '../lib/api'
 import { chatReply, connectionLost } from '../lib/chat'
+import { liveScorecard } from '../lib/lastScorecard'
 import { useSession } from '../lib/session'
 import { connect } from '../lib/socket'
 import type { Ball, Prediction } from '../lib/types'
@@ -41,6 +42,10 @@ type Name = keyof typeof PANELS
 
 const MATCH: Name[] = ['Live', 'Scorecard', 'Graphs']
 const FANS: Name[] = ['Chat', 'Leaders']
+
+/** The tab a list of tabs begins with. Without a network, only the scorecard has something. */
+const firstOf = (names: Name[]) =>
+  !navigator.onLine && names.includes('Scorecard') ? 'Scorecard' : names[0]
 
 export default function MatchPage() {
   useLiveMatch()
@@ -111,7 +116,7 @@ function Wide() {
 }
 
 function SidePanel({ names, label }: { names: Name[]; label: string }) {
-  const [open, setOpen] = useState(names[0])
+  const [open, setOpen] = useState(() => firstOf(names))
   const name = names.includes(open) ? open : names[0] // the admin tab goes with the log out
   return (
     <Panel className="flex h-full min-h-0 flex-1 flex-col gap-1 p-3">
@@ -135,7 +140,7 @@ const PHONE_INSET = { top: 166, right: 0, bottom: 10, left: 0 }
 function Narrow() {
   const [replay, setReplay] = useState<Ball | null>(null)
   const names: Name[] = [...MATCH, 'Predict', ...useFanTabs()]
-  const [open, setOpen] = useState<Name>('Live')
+  const [open, setOpen] = useState<Name>(() => firstOf(names))
   const name = names.includes(open) ? open : 'Live'
   const [entering, setEntering] = useState(true)
   useEffect(() => {
@@ -220,6 +225,9 @@ function useLiveMatch() {
       for (const key of keys) queryClient.invalidateQueries({ queryKey: [key] })
     }
     let newest = 0
+    // Also when its tab is closed: this is what a fan has when the network goes
+    const keepScorecard = () =>
+      queryClient.prefetchQuery({ queryKey: ['scorecard', 'now'], queryFn: liveScorecard })
 
     return connect({
       lastSeq: () => useMatch.getState().lastSeq,
@@ -247,12 +255,14 @@ function useLiveMatch() {
           askAgain('scorecard')
           if (message.events.some((event) => event === 'over_end' || event === 'innings_end')) {
             askAgain('graphs')
+            keepScorecard()
           }
         }
         // Every new connection starts with a snapshot. Get what we missed in the meantime
         if (message.type === 'snapshot') {
           newest = message.latestSeq
           askAgain('chat', 'scorecard', 'graphs', 'match', 'summary')
+          keepScorecard()
         }
         // The first visit: a snapshot has the score, but no balls. 140 are a whole innings, so the
         // ground gets all its shots, and we can count what the batters have (lib/stats.ts)

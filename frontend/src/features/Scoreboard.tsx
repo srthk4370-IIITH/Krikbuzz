@@ -25,7 +25,11 @@ export default function Scoreboard() {
   if (!score) {
     return (
       <p className="py-10 text-center text-soft">
-        {connected ? 'The first match is about to start.' : 'Connecting to the match…'}
+        {connected
+          ? 'The first match is about to start.'
+          : navigator.onLine
+            ? 'Connecting to the match…'
+            : 'You are offline. The match comes back with your network.'}
       </p>
     )
   }

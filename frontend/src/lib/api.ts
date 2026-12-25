@@ -22,6 +22,7 @@ export async function api<Answer>(
   path: string,
   body?: object,
   patience = 10_000,
+  method = body ? 'POST' : 'GET',
 ): Promise<Answer> {
   const { token, logOut } = useSession.getState()
   const headers: Record<string, string> = {}
@@ -32,7 +33,7 @@ export async function api<Answer>(
   let data
   try {
     response = await fetch(path, {
-      method: body ? 'POST' : 'GET',
+      method,
       headers,
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(patience),

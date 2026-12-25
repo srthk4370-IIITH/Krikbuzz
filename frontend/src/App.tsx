@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
 import { Mark } from './components'
+import Bell from './features/Bell'
 import { useSession } from './lib/session'
 import AuthPage from './pages/AuthPage'
 import MatchPage from './pages/MatchPage'
@@ -51,6 +52,7 @@ function Header() {
       <div className="ml-auto flex min-w-0 items-center gap-1">
         {user ? (
           <>
+            <Bell />
             <span className="min-w-0 truncate px-2 text-sm">{user.name}</span>
             <button
               className={quiet}

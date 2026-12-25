@@ -261,3 +261,19 @@ class ChatMessage(Model):
     class Meta:
         table = "chat_messages"
         indexes = (("match_id", "id"),)
+
+
+class PushSubscription(Model):
+    """One browser that wants wicket alerts. A fan can have a phone and a laptop. PRD 19.14."""
+
+    id = fields.BigIntField(primary_key=True)
+    user = link("User")
+    endpoint = fields.CharField(max_length=1000, unique=True)  # the browser's address at Google etc.
+    p256dh = fields.CharField(max_length=100)  # its public key: only this browser can read it
+    auth = fields.CharField(max_length=50)  # a secret we share with it
+    loop_no = fields.IntField()  # the T20 it wants. When that one ends, the alerts end too
+    created_at = fields.DatetimeField(auto_now_add=True)
+
+    class Meta:
+        table = "push_subscriptions"
+        indexes = (("loop_no",),)

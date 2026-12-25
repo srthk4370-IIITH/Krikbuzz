@@ -31,6 +31,7 @@ from app.bus import MATCH_CHANNEL, bus
 from app.engine.rules import apply_ball, start_innings
 from app.engine.types import Ball, MatchState, Player
 from app.matches.service import to_engine_ball
+from app.push.service import start_push
 from app.watchdog import Watchdog
 from app.worker.finish import finish
 from app.worker.scoring import score_over
@@ -52,7 +53,7 @@ DATABASE_ERRORS = (
 )
 
 # READ: a list of functions, run in this order for every ball
-JOBS = [save_stats, score_over, finish, start_commentary, start_summary]
+JOBS = [save_stats, score_over, finish, start_push, start_commentary, start_summary]
 
 watchdog = Watchdog("worker")
 doorbell = asyncio.Event()  # READ: a flag to wait for. listen() raises it, work() lowers it
