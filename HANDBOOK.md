@@ -15,12 +15,13 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 | **Done** | Everything is committed up to `6cf450e` (Website added). Backend: engine, database, ingest, live WebSocket feed, simulator, worker, accounts, predictions, chat with moderation, `/simulate`, scorecard, graphs, history, season. AI: commentary (5.1) and Ask (5.2). All 11 endpoints of the spec exist (PRD 28.3). Deployment files are written, never used yet |
 | **Just finished** | The real website (PRD 19.1, 19.3): the live 3D ground, tin scoreboard, AI lines with their tag, Ask with voice, Catch me up, season, admin, phone and desktop. Saarthak: "looks really nice, but polishing needed". Tests: 275 unit, 96 contract, 27 website, all pass. The voice button was never tried with a microphone |
 | **Next** | **Deploy, first thing in the morning of 25 Dec**, step by step (see "Deploying" in section 2). Then the plan in PRD 25: finish backend and AI → polish backend → polish website → new features on 26 and 27 Dec. Saarthak's list after seeing the website is there too |
-| **Deploying now** | Started 25 Dec. DuckDNS and Cloudflare accounts exist; auto-recharge at OpenAI is off. **Step 1 is done:** Supabase in Singapore, migrated and seeded (3 teams, 33 players, 1 match), Data API off, RLS off (not needed then). **Step 2, the server, is blocked:** the AWS account is fine (free plan, $100 credit, nothing due), but Saarthak closed its only project on 25 Dec, and a new one is refused with "max projects". Only AWS Support can reopen it, within 90 days: settings.aws.com, Support, Create case (free, they respond within 24 hours). **Case sent on 25 Dec, 15:49.** Check the answer there and by email. Don't click Upgrade. Saarthak chose to only wait for AWS and do other work. Meanwhile: 5.3 innings summary, then the rest of PRD 25. If they don't solve it by about noon on 26 Dec, in this order (offers read on their pages on 25 Dec): **1. Azure**, only if his old student credit is still there ($100 for 12 months, no card, one account per person). **2. Google Cloud trial:** $300 for 90 days, needs a card, no charge unless you press Activate; not for people who have paid for Google Cloud or Firebase. **3. Render:** free sleeps after 15 minutes and has 0.1 CPU, $7 a month stays awake with 512 MB; one backend, so no G1 there. 1 and 2 are a VM with the same Docker files. How he wants it: ONE small step per message, assume he knows nothing (say what each thing is and why), then ask with AskUserQuestion if he got it, then the next. Open Chrome only when he asks. The image on ghcr.io looks private: fix in step 3 |
+| **Deploying now** | **Azure** (Saarthak, 25 Dec): the student credit is there, ₹9,291, valid past 31 January. Supabase is ready, in Singapore: migrated, seeded, Data API and RLS off. The plan is in section 2, "Deploying on Azure"; nothing is created there yet. AWS is only the backup: its project got closed, support case sent on 25 Dec, 15:49 (settings.aws.com, Support). Never run both: two simulators would mix two matches. How he wants it: ONE small step per message, assume he knows nothing (say what each thing is and why), then ask with AskUserQuestion if he got it, then the next. Open Chrome only when he asks |
 | **Ask limit** | Done on 25 Dec: 5 questions a minute per fan, `ASK` in `chat/rate_limit.py`, the sixth gets 429. Contract tests were not run on the laptop (Saarthak's choice), so check that CI is green before the server takes the new image. With Redis away, chat and Ask count in each backend's memory (Saarthak, 25 Dec) |
 | **5.3 innings summary** | Backend done on 25 Dec: `ai/highlights.py`, `ai/summary.py`, `GET /summary`, a worker job. The AI gets everything (both scorecards, phases, quirks, season) and decides itself; 100 to 150 words. 16 short and 8 long summaries tried with the real AI: 23 accepted at once. CI is green for `d16331d`. **Website part written on 25 Dec:** `features/SummaryCard.tsx` in the feed, `features/Story.tsx` with 4 slides (text, best over, top knock, best spell). The text waits for a tap, the others move on after 5 s; hold pauses; never opens by itself. Tried in Chrome on phone and desktop with made-up data, not yet with a real match and the real AI. The newest card stays on top of the feed (Saarthak), older ones at their ball |
 | **Result of your guess** | Written on 25 Dec: `features/GuessResult.tsx`, 6 seconds above the Ask bar. The worker's `leaderboard` message now has `innings`, `runs` and `points` for each group; the website looks up its own guess, because after the last over the server already gives the guesses of the next T20. Tried in Chrome with made-up data |
 | **Hindi abuse in chat** | Done on 25 Dec, 3 layers in `chat/moderation.py`: word lists (Hindi compared by sound, and phrases), OpenAI's moderation, and `gpt-6-luna` as a judge, the last two at the same time |
-| **Not committed yet** | Worker, slideshow, guess result, chat abuse: Saarthak tries the app first. Then we decide together what comes next |
+| **Pushed** | `e47a127`: Worker, story, guess result, chat abuse. CI green. Not committed: the last guess result now also stays in the Predict panel (he didn't see the pop-up; with a real match on a copy it did show, cause not found, perhaps an old backend process) |
+| **AI only for real viewers** | His rule: nobody watching, no AI, and only for what somebody can see. Today: no open page, no AI; but a hidden or forgotten tab counts as a viewer. Proposed, not agreed yet: the website reports when it is hidden or idle for 10 minutes, and a daily limit. His `.env` has `AI_COMMENTARY=on`: remind him. Test without the key where possible |
 | **Cloudflare Worker** | Written on 25 Dec: `frontend/worker/index.ts`, `frontend/wrangler.jsonc`. Tried locally: API, WebSocket, website, limit. **Not online yet.** Floods: 1,000 requests a minute per address (high, because many people share one on mobile networks, and the contest connects 50 clients). It adds the secret `EDGE_KEY`; Caddy answers 403 without it. So: put the same long random text in the server's `.env` and in `npx wrangler secret put EDGE_KEY`. Test the server alone with `curl -H "X-Edge-Key: ..."`. The Caddyfile change is not checked yet: `docker compose run --rm caddy caddy validate --config /etc/caddy/Caddyfile` on the server. Rejected: a limit in Caddy, because normal Caddy has none and sees Cloudflare's address |
 | **Commits** | Saarthak commits and pushes. Check `git status` and `git log` for what is in |
 
@@ -124,17 +125,23 @@ Real AI: tests never use it. Try prompts on the copy with the key from `.env`, a
 3. `frontend/`: `npm install` after a new package, then `npm run dev`
 4. AI lines need `AI_COMMENTARY=on` in `.env`. Set it back to `off` afterwards: it costs about 11 cents per watched hour, of $2.70.
 
-### Deploying (next)
+### Deploying on Azure (next)
 
-PRD 20, 21 and 22.3. Files that are ready: `backend/Dockerfile`, `docker-compose.yml`, `Caddyfile`, `.github/workflows/ci.yml`. The Cloudflare Worker is written too. One small step at a time, and explain AWS: it is new to Saarthak. Passwords and keys are typed by Saarthak, never by Claude.
+Ready and tested: `Dockerfile`, `docker-compose.yml`, `Caddyfile` (checked on 25 Dec: 403 without the key), `ci.yml`, the Cloudflare Worker. Passwords and keys are typed by Saarthak, never by Claude.
 
-1. Supabase in Mumbai, session pooler on 5432: `migrate`, seed, `create_admin`
-2. AWS t3.small in Mumbai, Docker, `.env` on the server
-3. DuckDNS name, Caddy gets the certificate
-4. Cloudflare Worker with the website, passing `/api` and `/ws` on
-5. Check on a phone with mobile data. Then the load test with 50 fans, and stopping `backend1` during a match: its fans must go on with `backend2`
+**Choices:** region **Southeast Asia (Singapore)**, next to the database; size **B2als_v2** (2 processors, 4 GB, x86; not a B..p size, those are Arm); Ubuntu 24.04 LTS. List price about $42 for the 37 days, with address and disk about $50, of about $100. If Singapore isn't allowed for students: Central India, about half the price, and then speed up the worker first.
 
-If AWS isn't working after half a day: Render (PRD 21.7).
+1. Push, wait for CI, make the image on GitHub public (Package settings)
+2. Create the VM: SSH key, ports 80 and 443 open, 22 only for his address, static IP, no auto-shutdown
+3. Address: Azure gives a free name, `<name>.southeastasia.cloudapp.azure.com`. One service less than DuckDNS
+4. Log in, install Docker
+5. Copy `docker-compose.yml` and `Caddyfile`; write `.env` on the server with a **new** `INTERNAL_KEY`, `EDGE_KEY`, `SITE_ADDRESS`, `APP_IMAGE`, and `AI_COMMENTARY=off`
+6. `docker compose up -d`, read the logs, `curl -H "X-Edge-Key: ..." https://<name>/api/health`
+7. Website: `BACKEND_URL` in `wrangler.jsonc`, build, `wrangler login`, `wrangler deploy`, `wrangler secret put EDGE_KEY`
+8. Phone with mobile data; load test with 50 fans (script not written yet); stop `backend1` during a match; restart the VM and see if everything comes back
+9. AI on, last
+
+If Azure fails: AWS if reopened, Google Cloud trial, Render (PRD 21.7).
 
 ### Things that are easy to get wrong
 
@@ -163,7 +170,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Backend | FastAPI, Python 3.12, uv, Tortoise ORM | Saarthak's pick |
 | Migrations | Tortoise's built-in commands | Aerich removed: Tortoise 1.2 has its own |
 | Database | Supabase Postgres, session pooler 5432 | Survives if the VM dies. The 6543 pooler breaks asyncpg prepared statements |
-| Database region | Singapore, with AWS in Mumbai (25 Dec) | Made there by accident; a region can't be changed. Saarthak: 60 ms doesn't matter for a contest. Counted, not measured: a ball needs about 7 trips (0.4 s, fine), the worker 20 or more per ball (1 to 2 s of its 2.5 s, tight). **Measure on the server.** If the worker falls behind: save stats in parallel or in one query. Rejected: a new project in Mumbai |
+| Database region | Singapore, with AWS in Mumbai (25 Dec) | Made there by accident; a region can't be changed. Saarthak: 60 ms doesn't matter for a contest. Counted, not measured: a ball needs about 7 trips (0.4 s, fine), the worker 20 or more per ball (1 to 2 s of its 2.5 s, tight). **Measured later that day, see the log: so the server goes to Singapore too, on Azure.** Rejected: a new project in Mumbai |
 | Auth | Pure Firebase; admin by custom claim, set once by script | No password storage. Roles never change |
 | Signup limit | Not tested (Firebase: 100 new accounts per hour per IP) | Saarthak, 24 Dec: testers won't create that many |
 | Admin login | Public, in the README. `create_admin.py` makes it with the fixed id `admin` and can be run again to repair the account | The contest asks for test logins. Whoever has the login can change its password or delete it through Google |
@@ -285,6 +292,7 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 25 Dec | Wrapped up 5.2. One contract test got a real AI answer, though the tests run without a key | Windows drops empty environment variables when a program starts another, so the test app read the real `.env`: OpenAI key and Redis, never the database. `conftest.py` passes them explicitly now. CI on Linux never had this |
 | 25 Dec | The new website in a real browser, with the real AI on a temporary database | Signup, guess, chat, Ask, catch me up, admin and season work; no sideways scrolling at 360 px; no browser errors. A phone 4 times slower than the laptop was busy 95% of the time: fewer dots, no blur and 15 frames a second at rest help, about 80% now, without stutter. The laptop: 20% |
 | 25 Dec | A strong Hindi insult got through the chat. Asked both checks again | The word list has only longer forms of the word. OpenAI's moderation gives it 0.02, and its English version 0.89: it hardly knows Hindi slang. To fix after deploying (PRD 25) |
+| 25 Dec | Whole app on a copy with 60 ms added to every trip to the database (server in Mumbai, database in Singapore), 18 balls at normal speed | Bowled to fan: 0.32 s, at most 0.47. Worker done after 1.54 s, at most 2.81: longer than the 2.5 s between two balls, and it was up to 2 balls behind. So the server goes to Singapore |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.

@@ -22,10 +22,36 @@ export default function PredictPanel() {
           loggedIn={user !== null}
         />
       )}
+      {user && <LastResult />}
       <p className="mt-3 text-sm text-faint">
         Right: 10 points. One group off: 3. Extras count as runs.
       </p>
     </>
+  )
+}
+
+/** How the newest finished guess went. It stays until the next one: the pop-up is gone after 6
+    seconds (GuessResult.tsx), and not everybody looks at it in time. */
+function LastResult() {
+  const { data } = useMyGuesses()
+  const loopNo = useMatch((match) => match.loopNo)
+  const balls = useMatch((match) => match.balls)
+  const last = data?.predictions.find((row) => row.status === 'scored') // the newest comes first
+  if (!last) return null
+  // The server gives the points, but not the runs of the over. We have the balls, so we add them up
+  const runs = balls
+    .filter(
+      (ball) => ball.loopNo === loopNo && ball.innings === last.innings && ball.over === last.over,
+    )
+    .reduce((sum, ball) => sum + ball.runsBat + ball.extras, 0)
+  return (
+    <p className="mt-3 flex items-baseline gap-2 rounded-xl bg-fill px-3.5 py-2.5 text-sm text-soft">
+      <span className="flex-1">
+        Over {last.over}: <b className="font-semibold text-ink">{runs} {runs === 1 ? 'run' : 'runs'}</b>,
+        you said {last.bucket}
+      </span>
+      <Result {...last} />
+    </p>
   )
 }
 
