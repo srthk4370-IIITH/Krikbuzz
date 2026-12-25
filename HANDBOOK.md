@@ -12,16 +12,16 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 | | |
 |---|---|
-| **Done** | Everything is committed up to `6cf450e` (Website added). Backend: engine, database, ingest, live WebSocket feed, simulator, worker, accounts, predictions, chat with moderation, `/simulate`, scorecard, graphs, history, season. AI: commentary (5.1) and Ask (5.2). All 11 endpoints of the spec exist (PRD 28.3). Deployment files are written, never used yet |
+| **Done** | All 11 endpoints (PRD 28.3), all AI features (commentary, Ask, innings summary), the website, the Cloudflare Worker. Committed and pushed up to `cc7e2dc` (Prediction Panel Added), CI green. Not committed: `.gitignore` (`.ssh/`) and this file |
 | **Just finished** | The real website (PRD 19.1, 19.3): the live 3D ground, tin scoreboard, AI lines with their tag, Ask with voice, Catch me up, season, admin, phone and desktop. Saarthak: "looks really nice, but polishing needed". Tests: 275 unit, 96 contract, 27 website, all pass. The voice button was never tried with a microphone |
-| **Next** | **Deploy, first thing in the morning of 25 Dec**, step by step (see "Deploying" in section 2). Then the plan in PRD 25: finish backend and AI → polish backend → polish website → new features on 26 and 27 Dec. Saarthak's list after seeing the website is there too |
-| **Deploying now** | **Azure** (Saarthak, 25 Dec): the student credit is there, ₹9,291, valid past 31 January. Supabase is ready, in Singapore: migrated, seeded, Data API and RLS off. The plan is in section 2, "Deploying on Azure"; nothing is created there yet. AWS is only the backup: its project got closed, support case sent on 25 Dec, 15:49 (settings.aws.com, Support). Never run both: two simulators would mix two matches. How he wants it: ONE small step per message, assume he knows nothing (say what each thing is and why), then ask with AskUserQuestion if he got it, then the next. Open Chrome only when he asks |
+| **Next** | Finish deploying by the night of 26 Dec (row below), then "AI only for real viewers", then the AI goes on. After that polishing and PRD 25. Submit on 27 Dec, 8 PM |
+| **Deploying now** | **On Azure, steps 1 to 6 of 9 done on 25 Dec** (section 2, "Deploying on Azure"). The server runs, with Docker, our two files and `.env`. The match is live on it. **Next: step 7, the website on Cloudflare.** The server has no OpenAI key yet, on purpose. AWS is only the backup: its project got closed, support case sent on 25 Dec, 15:49 (settings.aws.com, Support). Never run both, and never the laptop against Supabase: two simulators would mix two matches |
 | **Ask limit** | Done on 25 Dec: 5 questions a minute per fan, `ASK` in `chat/rate_limit.py`, the sixth gets 429. Contract tests were not run on the laptop (Saarthak's choice), so check that CI is green before the server takes the new image. With Redis away, chat and Ask count in each backend's memory (Saarthak, 25 Dec) |
 | **5.3 innings summary** | Backend done on 25 Dec: `ai/highlights.py`, `ai/summary.py`, `GET /summary`, a worker job. The AI gets everything (both scorecards, phases, quirks, season) and decides itself; 100 to 150 words. 16 short and 8 long summaries tried with the real AI: 23 accepted at once. CI is green for `d16331d`. **Website part written on 25 Dec:** `features/SummaryCard.tsx` in the feed, `features/Story.tsx` with 4 slides (text, best over, top knock, best spell). The text waits for a tap, the others move on after 5 s; hold pauses; never opens by itself. Tried in Chrome on phone and desktop with made-up data, not yet with a real match and the real AI. The newest card stays on top of the feed (Saarthak), older ones at their ball |
 | **Result of your guess** | Written on 25 Dec: `features/GuessResult.tsx`, 6 seconds above the Ask bar. The worker's `leaderboard` message now has `innings`, `runs` and `points` for each group; the website looks up its own guess, because after the last over the server already gives the guesses of the next T20. Tried in Chrome with made-up data |
 | **Hindi abuse in chat** | Done on 25 Dec, 3 layers in `chat/moderation.py`: word lists (Hindi compared by sound, and phrases), OpenAI's moderation, and `gpt-6-luna` as a judge, the last two at the same time |
 | **Pushed** | `e47a127`: Worker, story, guess result, chat abuse. CI green. Not committed: the last guess result now also stays in the Predict panel (he didn't see the pop-up; with a real match on a copy it did show, cause not found, perhaps an old backend process) |
-| **AI only for real viewers** | His rule: nobody watching, no AI, and only for what somebody can see. Today: no open page, no AI; but a hidden or forgotten tab counts as a viewer. Proposed, not agreed yet: the website reports when it is hidden or idle for 10 minutes, and a daily limit. His `.env` has `AI_COMMENTARY=on`: remind him. Test without the key where possible |
+| **AI only for real viewers** | His rule: nobody watching, no AI, and only for what somebody can see. Today: no open page, no AI; but a hidden or forgotten tab counts as a viewer. **Agreed:** deploy with the AI off, then Claude builds this, then the AI goes on. The website reports when it is hidden or idle for 10 minutes, and a daily limit. His `.env` has `AI_COMMENTARY=on`: remind him. Test without the key where possible |
 | **Cloudflare Worker** | Written on 25 Dec: `frontend/worker/index.ts`, `frontend/wrangler.jsonc`. Tried locally: API, WebSocket, website, limit. **Not online yet.** Floods: 1,000 requests a minute per address (high, because many people share one on mobile networks, and the contest connects 50 clients). It adds the secret `EDGE_KEY`; Caddy answers 403 without it. So: put the same long random text in the server's `.env` and in `npx wrangler secret put EDGE_KEY`. Test the server alone with `curl -H "X-Edge-Key: ..."`. The Caddyfile change is not checked yet: `docker compose run --rm caddy caddy validate --config /etc/caddy/Caddyfile` on the server. Rejected: a limit in Caddy, because normal Caddy has none and sees Cloudflare's address |
 | **Commits** | Saarthak commits and pushes. Check `git status` and `git log` for what is in |
 
@@ -125,23 +125,56 @@ Real AI: tests never use it. Try prompts on the copy with the key from `.env`, a
 3. `frontend/`: `npm install` after a new package, then `npm run dev`
 4. AI lines need `AI_COMMENTARY=on` in `.env`. Set it back to `off` afterwards: it costs about 11 cents per watched hour, of $2.70.
 
-### Deploying on Azure (next)
+### Deploying on Azure
 
-Ready and tested: `Dockerfile`, `docker-compose.yml`, `Caddyfile` (checked on 25 Dec: 403 without the key), `ci.yml`, the Cloudflare Worker. Passwords and keys are typed by Saarthak, never by Claude.
+**How Saarthak wants it:** one step per message, assume he knows nothing (what each thing is, and why), numbered clicks or commands to copy. Put commands and explanations in normal text and end the message there: a question window covers the text above it, and he missed a whole block that way. Open Chrome only when he asks. Passwords and keys are typed by Saarthak, never by Claude.
 
-**Choices:** region **Southeast Asia (Singapore)**, next to the database; size **B2als_v2** (2 processors, 4 GB, x86; not a B..p size, those are Arm); Ubuntu 24.04 LTS. List price about $42 for the 37 days, with address and disk about $50, of about $100. If Singapore isn't allowed for students: Central India, about half the price, and then speed up the worker first.
+**What exists**
 
-1. Push, wait for CI, make the image on GitHub public (Package settings)
-2. Create the VM: SSH key, ports 80 and 443 open, 22 only for his address, static IP, no auto-shutdown
-3. Address: Azure gives a free name, `<name>.southeastasia.cloudapp.azure.com`. One service less than DuckDNS
-4. Log in, install Docker
-5. Copy `docker-compose.yml` and `Caddyfile`; write `.env` on the server with a **new** `INTERNAL_KEY`, `EDGE_KEY`, `SITE_ADDRESS`, `APP_IMAGE`, and `AI_COMMENTARY=off`
-6. `docker compose up -d`, read the logs, `curl -H "X-Edge-Key: ..." https://<name>/api/health`
-7. Website: `BACKEND_URL` in `wrangler.jsonc`, build, `wrangler login`, `wrangler deploy`, `wrangler secret put EDGE_KEY`
-8. Phone with mobile data; load test with 50 fans (script not written yet); stop `backend1` during a match; restart the VM and see if everything comes back
-9. AI on, last
+| Thing | Value |
+|---|---|
+| Subscription | Azure for Students, ₹9,291 of credit on 25 Dec, valid past 31 January. Never click Upgrade or give a card |
+| Resource group | `Krikbuzz` |
+| Server | `krikbuzz`, Malaysia West, B2als_v2 (2 processors, 4 GB, x86), Ubuntu 24.04 LTS, no availability zone, no auto-shutdown (Azure recommends it: don't, it would stop the match) |
+| Cost | $0.0428 an hour, about $39 until 31 January, about $48 with disk and address. Running since 25 Dec, 18:40 |
+| Disk | Standard SSD, 30 GB |
+| Address | `krikbuzz.malaysiawest.cloudapp.azure.com`, on the static public IP `krikbuzz-ip` |
+| Firewall | `krikbuzz-nsg`: 80 and 443 open to all, 22 only for his own address |
+| Login | User `azureuser`, key `~/.ssh/krikbuzz-key.pem` in his Windows user folder. Azure gives the key only once |
+| On the server | `~/krikbuzz` with `docker-compose.yml`, `Caddyfile`, `.env` |
+| Database | Supabase, Singapore, session pooler on port 5432. Migrated and seeded; Data API and RLS off |
 
-If Azure fails: AWS if reopened, Google Cloud trial, Render (PRD 21.7).
+**Commands**, from PowerShell on the laptop:
+
+```powershell
+$key = "$HOME\.ssh\krikbuzz-key.pem"
+$server = "azureuser@krikbuzz.malaysiawest.cloudapp.azure.com"
+ssh -i $key $server                                             # log in
+scp -i $key docker-compose.yml Caddyfile "${server}:krikbuzz/"  # after changing one of them
+```
+
+On the server, in `~/krikbuzz`: `docker compose pull && docker compose up -d` (start, or take the new image), `docker compose ps`, `docker compose logs -f`.
+
+**Why Malaysia:** the account may only use some regions (Azure, Policy, Assignments, "Allowed resource deployment regions": Malaysia West, UAE North, Southeast Asia, Korea Central and one more we couldn't read). In Singapore the small sizes we looked at (B, D2, F2, A2) say "NotAvailableForSubscription". Kuala Lumpur is close to the database; the distance is not measured yet.
+
+**`.env` on the server** has 9 lines: `DATABASE_URL` in single quotes (so a `$` in the password stays a `$`), `DB_POOL_MAX=4`, `INTERNAL_KEY` and `EDGE_KEY` (new, made there with `openssl rand -hex 32`), `SITE_ADDRESS`, `APP_IMAGE=ghcr.io/srthk4370-iiith/krikbuzz-backend:latest`, `AI_COMMENTARY=off`, and the two `FIREBASE_` lines, copied from the laptop. Left out: `OPENAI_API_KEY`, so testing costs nothing. Until it is added, the chat has only the word lists, and Ask has no AI. `ADMIN_` isn't needed there: only `scripts/create_admin.py` reads it.
+
+**Steps**
+
+- [x] 1. Repo and image on GitHub public (history searched: no secrets)
+- [x] 2. VM made, port 22 limited to his address
+- [x] 3. Azure name set, checked with two DNS lookups
+- [x] 4. SSH login, Docker installed (`get.docker.com`), `hello-world` runs
+- [x] 5. The two files copied, `.env` written, names and address format checked
+- [x] 6. Started on 25 Dec. HTTPS works, 403 without the key, 404 for `/internal`. The live match moves: 4 balls between two requests, saved in Supabase. Still to check: `docker compose ps` and the worker. Quick test there: `. ./.env`, then `curl -H "X-Edge-Key: $EDGE_KEY" https://$SITE_ADDRESS/api/matches/demo`
+- [ ] 7. Website: `BACKEND_URL` in `wrangler.jsonc` (still the old DuckDNS name), build, `wrangler login`, `wrangler deploy`, `wrangler secret put EDGE_KEY` with the same key as on the server
+- [ ] 8. Phone with mobile data; load test with 50 fans (script not written yet); distance to the database; stop `backend1` during a match; restart the VM and see if everything comes back
+- [ ] 9. Build "AI only for real viewers", then add the OpenAI key and switch the AI on
+
+**When something fails**
+- Login says "timed out": his internet address changed (other Wi-Fi, router restart). Azure, VM, Networking, Network settings, rule SSH, Source "My IP address", Save. The website isn't affected.
+- "UNPROTECTED PRIVATE KEY FILE": `icacls $key /inheritance:r /grant:r "${env:USERNAME}:R"`.
+- Azure fails altogether: AWS if reopened, Google Cloud trial, Render (PRD 21.7).
 
 ### Things that are easy to get wrong
 
@@ -189,12 +222,12 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | Save order | Postgres first, then Redis | Pub/Sub forgets; a saved ball can always be recovered |
 | Live path | Fans get live messages only through Redis; `/ws` and `hub.py` never import Redis | One path to debug. PRD 3.4 and 11 |
 | WebSockets | Inside each backend, one Redis listener per backend | Rejected a separate socket container: more deployment work and memory, no gain at our size |
-| Redis location | On the AWS VM, in Docker. Redis Cloud free plan only if we fall back to Render | Saarthak's choice. Rejected hosted Redis for AWS (outside limits), and Upstash (500K commands a month, which we'd use in about 5 days) |
+| Redis location | On the VM (now Azure), in Docker. Redis Cloud free plan only if we fall back to Render | Saarthak's choice. Rejected hosted Redis for AWS (outside limits), and Upstash (500K commands a month, which we'd use in about 5 days) |
 | Redis down | Wait, then fill the gap from Postgres | Least code |
 | Postgres down | Pause the match | A wrong score is worse than a pause. Paused is worked out by each backend, not stored. No chat history during it |
 | Proxy | Caddy | Rejected nginx: manual certificates, no active health checks in the free version, new to learn |
-| Public address | Cloudflare Worker (`workers.dev`) → DuckDNS name → Caddy | No money for a domain. Rejected Cloudflare Tunnel: a stable address needs an owned domain |
-| Hosting | AWS t3.small, Mumbai, on free credit | Half a day at most on 23 Dec, then Render instead |
+| Public address | Cloudflare Worker (`workers.dev`) → free Azure name → Caddy | No money for a domain. The Azure name replaces DuckDNS: one service less. Rejected Cloudflare Tunnel: a stable address needs an owned domain |
+| Hosting | Azure for Students, VM in Malaysia West (25 Dec). First plan: AWS t3.small in Mumbai | AWS closed his only project and refuses a new one. The Azure credit was there, no card needed. Singapore, next to the database, has no sizes for his account; Central India was not in the part of the allowed list we could read |
 | Match | `demo` never ends; `seq` never resets; each T20 is a loop; 6 loops a season | Spec wants an endless match |
 | `/simulate` | Admin balls are extra and queued | Two quick calls bowl two balls. Timing: see "Extra balls" below |
 | Next open over | Simulator sends it with each ball, plus the score after the ball | Ingest can't know when an innings ends |
@@ -293,6 +326,9 @@ Full detail is in the PRD. This table keeps the reasons and what we rejected.
 | 25 Dec | The new website in a real browser, with the real AI on a temporary database | Signup, guess, chat, Ask, catch me up, admin and season work; no sideways scrolling at 360 px; no browser errors. A phone 4 times slower than the laptop was busy 95% of the time: fewer dots, no blur and 15 frames a second at rest help, about 80% now, without stutter. The laptop: 20% |
 | 25 Dec | A strong Hindi insult got through the chat. Asked both checks again | The word list has only longer forms of the word. OpenAI's moderation gives it 0.02, and its English version 0.89: it hardly knows Hindi slang. To fix after deploying (PRD 25) |
 | 25 Dec | Whole app on a copy with 60 ms added to every trip to the database (server in Mumbai, database in Singapore), 18 balls at normal speed | Bowled to fan: 0.32 s, at most 0.47. Worker done after 1.54 s, at most 2.81: longer than the 2.5 s between two balls, and it was up to 2 balls behind. So the server goes to Singapore |
+| 25 Dec | AWS: made an account, wanted to start the server | He had closed his only project, so the console says suspended, and a new one is refused ("max projects"). Waiting for support. Lesson: never close the only project |
+| 25 Dec | Azure: B2als_v2 in Singapore | Not available for the student account, nor any other small size we looked at. "Find deployable options" was down. Malaysia West had it at once |
+| 25 Dec | The SSH key landed in the project folder, `.ssh/` | Never committed. Moved to his user folder, and `.ssh/` is in `.gitignore` now, because the repo is public |
 
 **Local machine notes**
 - Run Docker in the Ubuntu terminal, or as `wsl docker ...`. **Keep an Ubuntu terminal open:** WSL stops after about 15 s idle (`.wslconfig`) and takes the containers down with it. Seen on 22 Dec.
