@@ -38,7 +38,7 @@ def test_step1_five_are_allowed_and_the_sixth_waits():
 def test_step1_a_refused_message_is_not_counted():
     for now in (1000, 1000, 1000, 1000, 1000, 2000, 3000, 4000):
         rate_limit.count_in_memory("rohan", now)
-    assert rate_limit.sent["rohan"] == [1000] * 5
+    assert rate_limit.sent["rl:chat:rohan"] == [1000] * 5
 
 
 def test_step1_every_fan_has_their_own_count():

@@ -12,11 +12,12 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 
 | | |
 |---|---|
-| **Done** | Discussion, PRD (Saarthak has read it and is fine with it), ARCHITECTURE. Backend steps 1.1 to 2.7: engine, database, web app, ingest, live WebSocket feed, simulator, worker (stats only), `run.py`, `GET /matches` and `/balls`, contract tests, deployment files, moderation (3.1). Basic website: scoreboard, feed, login, predictions, leaderboard |
-| **Just finished** | The real website (PRD 19.1, 19.3): the live 3D ground, tin scoreboard, AI lines with their tag, Ask with voice, Catch me up, season, admin, phone and desktop. Claude wrote it; Saarthak checks it now. Before it: 5.2, Ask the match. 5.1 brought the migration `0002_longer_commentary`: run `migrate` on every database. Still open: 1.6 is 20 matches, 1.7 needs Supabase, 2.8 is AWS |
-| **Next** | **Deploy, first thing in the morning of 25 Dec.** Then finish backend and AI → polish backend → polish website → new features on 26 and 27 Dec. The plan and Saarthak's list after seeing the new website: PRD 25 |
-| **After that** | Saarthak's order (PRD 25): AI → basic website → put it online → polish → finish → extras. Split as in 3.1: he writes whole files from detailed STEP skeletons. He has AWS and Supabase accounts, knows Cloudflare and Supabase, not AWS; no DuckDNS account yet |
-| **Commits** | Saarthak commits. Check `git status` and `git log` for what is in |
+| **Done** | Everything is committed up to `6cf450e` (Website added). Backend: engine, database, ingest, live WebSocket feed, simulator, worker, accounts, predictions, chat with moderation, `/simulate`, scorecard, graphs, history, season. AI: commentary (5.1) and Ask (5.2). All 11 endpoints of the spec exist (PRD 28.3). Deployment files are written, never used yet |
+| **Just finished** | The real website (PRD 19.1, 19.3): the live 3D ground, tin scoreboard, AI lines with their tag, Ask with voice, Catch me up, season, admin, phone and desktop. Saarthak: "looks really nice, but polishing needed". Tests: 275 unit, 96 contract, 27 website, all pass. The voice button was never tried with a microphone |
+| **Next** | **Deploy, first thing in the morning of 25 Dec**, step by step (see "Deploying" in section 2). Then the plan in PRD 25: finish backend and AI → polish backend → polish website → new features on 26 and 27 Dec. Saarthak's list after seeing the website is there too |
+| **Deploying now** | Started 25 Dec. AWS works and shows credit; Supabase, DuckDNS and Cloudflare accounts exist; auto-recharge at OpenAI is off. CI is green for `6cf450e`, so the image is built. Next is step 1, Supabase (not started). Guide every step click by click; if he gets stuck, use claude-in-chrome, he is signed in everywhere. Check in step 3 that the server may download the image: GitHub may have made it private |
+| **Ask limit** | Done on 25 Dec: 5 questions a minute per fan, `ASK` in `chat/rate_limit.py`, the sixth gets 429. Contract tests were not run on the laptop (Saarthak's choice), so check that CI is green before the server takes the new image. Open: with Redis away nobody is limited. For Ask, count in memory then? |
+| **Commits** | Saarthak commits and pushes. Check `git status` and `git log` for what is in |
 
 **Dates:** submit Sun 27 Dec, aim for 8 PM (deadline 11:59 PM IST). Link stays up until 31 Jan 2027. Day-by-day plan with owners: PRD 25.
 
@@ -61,7 +62,18 @@ Simulator → Caddy → one backend → **Postgres, then Redis** → both backen
 
 He may read an earlier file while Claude writes the next skeleton. If he says he doesn't follow, explain the idea first, with a small example, and only then the code.
 
+**How it really went, 24 and 25 Dec** (time is short, so the split moves):
+- Saarthak decides the split again for every step. Lately: Claude writes nearly everything and leaves the core lines of the interesting files, or Saarthak reads the skeleton, checks the flow, and says "fill this" or "wrap up". Then Claude fills in the rest without asking again.
+- **Before a big step, discuss it.** Say what each part does and how it works on one example, then wait. For Ask, the discussion changed the whole design, for the better: Saarthak wants the AI to do the thinking, not only repeat ready answers.
+- "First tell me what it is" means: explain, no code yet. "Is this mandatory?" means: look it up in the spec page, and say what is a rule and what is our reading of it.
+- "Wrap up" means: fill in, fix, test, tick the PRD, update this file, give the commit commands, say what comes next.
+- Finished work always comes with commands to try it, from which folder, and what to look for.
+- When something fails or is slow, find the cause first. Then fix.
+- Long messages with several wishes: go through them one by one, and put what isn't done now into PRD 25, so nothing gets lost.
+
 ### Comment format
+
+**In short:** `STEP` or `TODO` for what Saarthak writes, `READ` for what Saarthak should notice in finished code, and after the wrap-up only short comments that say **why**. Every file starts with a docstring that follows one real example through it: `ai/tools.py` and `ai/agent.py` show how. The website's files do the same with `//` at the top. Lines up to 100 wide, plain English, short sentences.
 
 **STEP**, in files Saarthak fills in. Changed on 23 Dec: the old IDEA / WHY / EXAMPLE notes with a tea shop were too vague for him. He wants to write whole files, with much more detail. `chat/moderation.py` is the model to copy (in git, before he filled it in):
 - The top of the file shows the finished file at work: one real input, followed through every function.
@@ -91,6 +103,33 @@ Everything at once, from `backend/`: `uv run python -m app.run` (`ROLE=all`). Or
 ### Testing on a copy
 
 Copy `app/`, `scripts/` and `migrations/` to a temporary folder with its own `.env`, create a temporary database in the local Postgres (`createdb`), migrate, seed, test, then drop it. Never test on the real `krikbuzz` database. Two copies can run at once with different ports and a different channel name in `bus.py`.
+
+Browser checks use `playwright-core` with the installed Chrome, on a copy of the backend with `tests/contract/fake_app.py` (a stand-in for Firebase, token `admin-token`), another port, and `BACKEND_URL` for Vite. The scripts were in Claude's temporary folder and may be gone. Stop the servers and drop the database afterwards.
+
+Real AI: tests never use it. Try prompts on the copy with the key from `.env`, about 30 balls or 15 questions at a time, and read every answer: the number check can't see a wrong word.
+
+**Before every commit:**
+- From `backend/`: `uv run pytest tests/unit -q`, `uv run pytest tests/contract -q` (a minute, needs Postgres), `uv run ruff check --exclude migrations .`
+- From `frontend/`: `npm test`, `npm run lint` (3 warnings about "fast refresh" are known), `npm run build`
+
+### Trying the whole app on the laptop
+
+1. Keep an Ubuntu terminal open. Repo root: `wsl docker compose -f docker-compose.dev.yml up -d`
+2. `backend/`: `uv run tortoise -c app.db.TORTOISE_ORM migrate` after a new migration, then `uv run python -m app.run`
+3. `frontend/`: `npm install` after a new package, then `npm run dev`
+4. AI lines need `AI_COMMENTARY=on` in `.env`. Set it back to `off` afterwards: it costs about 11 cents per watched hour, of $2.70.
+
+### Deploying (next)
+
+PRD 20, 21 and 22.3. Files that are ready: `backend/Dockerfile`, `docker-compose.yml`, `Caddyfile`, `.github/workflows/ci.yml`. **Not written yet:** the Cloudflare Worker (PRD 20). One small step at a time, and explain AWS: it is new to Saarthak. Passwords and keys are typed by Saarthak, never by Claude.
+
+1. Supabase in Mumbai, session pooler on 5432: `migrate`, seed, `create_admin`
+2. AWS t3.small in Mumbai, Docker, `.env` on the server
+3. DuckDNS name, Caddy gets the certificate
+4. Cloudflare Worker with the website, passing `/api` and `/ws` on
+5. Check on a phone with mobile data. Then the load test with 50 fans, and stopping `backend1` during a match: its fans must go on with `backend2`
+
+If AWS isn't working after half a day: Render (PRD 21.7).
 
 ### Things that are easy to get wrong
 

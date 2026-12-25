@@ -1,8 +1,14 @@
-"""At most 5 chat messages in any 10 seconds, per fan. PRD 16.2.
+"""How often a fan may do something. PRD 16.2.
 
-The finished file is used like this, in service.py:
+    CHAT    5 messages in any 10 seconds
+    ASK     5 questions in any 60 seconds, because every question costs us money
 
-    wait = await seconds_to_wait("rohan")       0: he may send it. 2: he has to wait 2 seconds
+It is used like this:
+
+    wait = await seconds_to_wait("rohan")         chat. 0: he may send it. 2: wait 2 seconds
+    wait = await seconds_to_wait("rohan", ASK)    the same for a question
+
+Both have their own list, so five chat messages don't use up his questions.
 
 We remember WHEN each fan sent their last messages, in milliseconds. Rohan's list:
 
@@ -24,6 +30,7 @@ import logging
 import math
 import time
 from secrets import token_hex
+from typing import NamedTuple
 
 from redis import asyncio as redis
 from redis.exceptions import RedisError
@@ -32,19 +39,27 @@ from app.config import settings
 
 log = logging.getLogger(__name__)
 
-LIMIT = 5  # messages
-WINDOW = 10_000  # in this many milliseconds
+
+class Limit(NamedTuple):
+    name: str  # keeps the lists of chat and Ask apart
+    most: int  # this many
+    window: int  # in this many milliseconds
+
+
+CHAT = Limit("chat", 5, 10_000)
+ASK = Limit("ask", 5, 60_000)
 
 client = redis.from_url(settings.redis_url) if settings.redis_url else None
-sent: dict[str, list[int]] = {}  # only for count_in_memory: {"rohan": [1000, 3000, 4000]}
+sent: dict[str, list[int]] = {}  # only for count_in_memory: {"rl:chat:rohan": [1000, 3000]}
 
 
-def count_in_memory(user_id: str, now: int) -> int:
-    """0 if this message may be sent, else the milliseconds to wait."""
-    times = [t for t in sent.get(user_id, []) if t > now - WINDOW]
-    sent[user_id] = times
-    if len(times) >= LIMIT:
-        return times[0] + WINDOW - now  # until the oldest one drops out
+def count_in_memory(user_id: str, now: int, limit: Limit = CHAT) -> int:
+    """0 if he may do it now, else the milliseconds to wait."""
+    key = f"rl:{limit.name}:{user_id}"
+    times = [t for t in sent.get(key, []) if t > now - limit.window]
+    sent[key] = times
+    if len(times) >= limit.most:
+        return times[0] + limit.window - now  # until the oldest one drops out
     # Only now: if refused messages counted too, a fan who keeps clicking would never get in again
     times.append(now)
     return 0
@@ -72,25 +87,27 @@ return 0
 """
 
 
-async def count_in_redis(user_id: str, now: int) -> int:
+async def count_in_redis(user_id: str, now: int, limit: Limit = CHAT) -> int:
     """The same as count_in_memory, but both backends share the count."""
     # Two messages in the same millisecond need different members, so we add
     # some random letters: "1766534400000-9f3a21bc"
     member = f"{now}-{token_hex(4)}"
-    return await client.eval(SCRIPT, 1, f"rl:chat:{user_id}", now, WINDOW, LIMIT, member)
+    key = f"rl:{limit.name}:{user_id}"
+    # The script reads these by position, so their order matters
+    return await client.eval(SCRIPT, 1, key, now, limit.window, limit.most, member)
 
 
-async def seconds_to_wait(user_id: str) -> int:
-    """0 if this fan may send a message now. Counts the message, too."""
+async def seconds_to_wait(user_id: str, limit: Limit = CHAT) -> int:
+    """0 if this fan may do it now. Counts it, too."""
     now = int(time.time() * 1000)
     if client is None:
-        wait = count_in_memory(user_id, now)
+        wait = count_in_memory(user_id, now, limit)
     else:
         # Without Redis nobody is refused. A chat that stops because the counter is
         # gone would be worse than a chat with a few messages too many
         try:
             async with asyncio.timeout(1):
-                wait = await count_in_redis(user_id, now)
+                wait = await count_in_redis(user_id, now, limit)
         except (RedisError, OSError, TimeoutError) as error:
             log.warning("No rate limit, Redis is away", extra={"why": repr(error)})
             return 0
