@@ -220,7 +220,7 @@ def test_step6_otherwise_nothing_happens(world, reply):
 @pytest.fixture
 def job(monkeypatch):
     """Runs start_commentary for one ball, and gives the lines it started."""
-    job = SimpleNamespace(on=True, ai=object(), newest=0, watching=1, counted=0)
+    job = SimpleNamespace(on=True, ai=object(), newest=0, watching=1, counted=0, money=True)
     state, ball, recent = play("four")
 
     async def get(**_):
@@ -229,6 +229,10 @@ def job(monkeypatch):
     async def total():
         job.counted += 1
         return job.watching
+
+    async def may_spend(share):
+        assert share == commentary.budget.COMMENTARY
+        return job.money
 
     async def balls_before(loop_id, ball):
         return recent
@@ -255,6 +259,7 @@ def job(monkeypatch):
 
     monkeypatch.setattr(commentary.models.Match, "get", get)
     monkeypatch.setattr(commentary.viewers, "total", total)
+    monkeypatch.setattr(commentary.budget, "may_spend", may_spend)
     monkeypatch.setattr(commentary, "recent_balls", balls_before)
     job.run, job.ball = run, ball
     return job
@@ -267,7 +272,7 @@ def test_step7_a_line_is_started(job):
 
 
 @pytest.mark.parametrize(
-    "change", [{"on": False}, {"ai": None}, {"watching": 0}, {"newest": 3}]
+    "change", [{"on": False}, {"ai": None}, {"watching": 0}, {"newest": 3}, {"money": False}]
 )
 def test_step7_no_line(job, change):
     vars(job).update(change)

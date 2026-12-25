@@ -21,7 +21,7 @@ import logging
 
 import openai
 
-from app.ai import client
+from app.ai import budget, client
 from app.ai.number_check import unknown_numbers
 from app.ai.tool_list import SOURCES, TOOLS
 from app.ai.tools import run_tool
@@ -71,6 +71,8 @@ async def answer(question: str) -> dict:
     """The answer to one question, ready for the website."""
     if client.ai is None:
         raise AppError(503, "AI_UNAVAILABLE", "Ask is not available right now.")
+    if not await budget.may_spend(budget.EVERYTHING):
+        raise AppError(503, "AI_UNAVAILABLE", "Ask is done for today. It is back tomorrow.")
     # A copy, because the match goes on: 1 or 2 new balls arrive before the answer is ready. Without
     # it, the score and the batter's runs could be from two moments
     state = copy.deepcopy(live.state)

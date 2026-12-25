@@ -179,8 +179,30 @@ def test_ask_judge(monkeypatch, reply, abuse):
         assert messages[1] == {"role": "user", "content": "kya shot!"}
         return SimpleNamespace(content=reply)
 
+    async def may_spend(share):
+        return True
+
     monkeypatch.setattr(moderation.client, "ask", ask)
+    monkeypatch.setattr(moderation.budget, "may_spend", may_spend)
     assert asyncio.run(moderation.ask_judge("kya shot!")) is abuse
+
+
+def test_without_money_the_free_layers_go_on(monkeypatch):
+    async def ask(*_, **__):
+        pytest.fail("This would cost money")
+
+    async def may_spend(share):
+        return False
+
+    judge = moderation.ask_judge
+    openai_says(monkeypatch, {"hate": 0.9})
+    monkeypatch.setattr(moderation, "ask_judge", judge)  # the real one again
+    monkeypatch.setattr(moderation.client, "ask", ask)
+    monkeypatch.setattr(moderation.budget, "may_spend", may_spend)
+    assert check("Nobody would miss you") == Verdict(allowed=False, checked_by="ai")
+    openai_says(monkeypatch, TimeoutError())
+    monkeypatch.setattr(moderation, "ask_judge", judge)
+    assert check("Great shot!") == Verdict(allowed=True, checked_by="wordlist")
 
 
 # ---------- Hindi: by sound, and phrases ----------
@@ -222,7 +244,16 @@ def test_the_cases_are_complete():
 
 
 @pytest.mark.skipif(moderation.ai is None, reason="needs OPENAI_API_KEY in .env")
-def test_real_messages():
+def test_real_messages(monkeypatch):
+    async def may_spend(share):  # there is no database here
+        return True
+
+    async def add(tokens_in, tokens_out):
+        pass
+
+    monkeypatch.setattr(moderation.budget, "may_spend", may_spend)
+    monkeypatch.setattr(moderation.budget, "add", add)
+
     async def ask_all():
         six = asyncio.Semaphore(6)  # all 127 at once would hit OpenAI's own limit
 

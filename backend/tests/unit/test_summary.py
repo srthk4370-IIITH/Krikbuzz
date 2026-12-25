@@ -202,7 +202,9 @@ def test_write_gives_up_after_two_tries(world):
 def job(monkeypatch):
     """Runs start_summary after the last ball of innings 1, and gives what it started."""
     state, balls = play()
-    job = SimpleNamespace(on=True, ai=object(), newest=0, watching=1, exists=False, ball=balls[-1])
+    job = SimpleNamespace(
+        on=True, ai=object(), newest=0, watching=1, exists=False, money=True, ball=balls[-1]
+    )
 
     async def get_match(**_):
         return SimpleNamespace(last_seq=job.ball.seq + job.newest)
@@ -217,6 +219,10 @@ def job(monkeypatch):
 
     async def total():
         return job.watching
+
+    async def may_spend(share):
+        assert share == summary.budget.COMMENTARY
+        return job.money
 
     async def exists(**_):
         return job.exists
@@ -246,6 +252,7 @@ def job(monkeypatch):
     monkeypatch.setattr(summary.models.Ball, "filter", lambda **_: Rows())
     monkeypatch.setattr(summary.models.InningsSummary, "exists", exists)
     monkeypatch.setattr(summary.viewers, "total", total)
+    monkeypatch.setattr(summary.budget, "may_spend", may_spend)
     monkeypatch.setattr(summary.service, "season", season)
     job.run, job.state = run, state
     return job
@@ -260,7 +267,15 @@ def test_job_starts_a_summary(job):
 
 
 @pytest.mark.parametrize(
-    "change", [{"on": False}, {"ai": None}, {"watching": 0}, {"newest": 25}, {"exists": True}]
+    "change",
+    [
+        {"on": False},
+        {"ai": None},
+        {"watching": 0},
+        {"newest": 25},
+        {"exists": True},
+        {"money": False},
+    ],
 )
 def test_job_no_summary(job, change):
     vars(job).update(change)

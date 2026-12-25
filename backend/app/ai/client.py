@@ -15,6 +15,7 @@ import time
 import openai
 from openai.types.chat import ChatCompletionMessage
 
+from app.ai import budget
 from app.config import settings
 
 log = logging.getLogger(__name__)
@@ -38,7 +39,8 @@ async def ask(messages: list, seconds: float, **options) -> ChatCompletionMessag
         reply = await ai.chat.completions.create(
             model=settings.openai_model, messages=messages, **options
         )
-    # READ: tokens are what we pay for. With these lines we can work out what an hour costs
+    # READ: tokens are what we pay for. budget.py adds them up, and stops us at today's limit
+    await budget.add(reply.usage.prompt_tokens, reply.usage.completion_tokens)
     log.info(
         "AI answered",
         extra={

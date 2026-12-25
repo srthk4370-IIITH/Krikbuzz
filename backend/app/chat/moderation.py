@@ -25,7 +25,7 @@ from pathlib import Path
 
 import openai
 
-from app.ai import client
+from app.ai import budget, client
 from app.config import settings
 
 log = logging.getLogger(__name__)
@@ -149,6 +149,9 @@ async def ask_openai(text: str) -> dict[str, float]:
 
 async def ask_judge(text: str) -> bool:
     """Does the text model call it abuse? Raises an error if there is no answer in 2 seconds."""
+    # check() treats this like an AI that is down: the lists and OpenAI's moderation (free) decide
+    if not await budget.may_spend(budget.EVERYTHING):
+        raise openai.OpenAIError("today's AI money is used up")
     messages = [{"role": "system", "content": JUDGE}, {"role": "user", "content": text}]
     reply = await client.ask(
         messages, AI_SECONDS, max_completion_tokens=16, reasoning_effort="none"

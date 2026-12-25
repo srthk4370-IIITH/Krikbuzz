@@ -14,7 +14,7 @@ Our working memory. Read this first in every session. `docs/PRD.md` says what to
 |---|---|
 | **Done** | All 11 endpoints (PRD 28.3), all AI features (commentary, Ask, innings summary), the website, the Cloudflare Worker. Committed and pushed up to `cc7e2dc` (Prediction Panel Added), CI green. Not committed: `.gitignore` (`.ssh/`) and this file |
 | **Just finished** | The real website (PRD 19.1, 19.3): the live 3D ground, tin scoreboard, AI lines with their tag, Ask with voice, Catch me up, season, admin, phone and desktop. Saarthak: "looks really nice, but polishing needed". Tests: 275 unit, 96 contract, 27 website, all pass. The voice button was never tried with a microphone |
-| **Next** | Finish deploying by the night of 26 Dec (row below), then "AI only for real viewers", then the AI goes on. After that polishing and PRD 25. Submit on 27 Dec, 8 PM |
+| **Next** | Batch A2: hidden and idle tabs stop counting as viewers. A1, the daily AI cap, is written and tested, not committed (25 Dec). All batches A to I, in order: end of this file. Submit on 27 Dec, 8 PM |
 | **Deploying now** | **The app is online, steps 1 to 7 of 9 done on 25 Dec** (section 2, "Deploying on Azure"): `https://krikbuzz.saarthaksingh0403.workers.dev`. **Next: step 8, the tests.** The server has no OpenAI key yet, on purpose. AWS is only the backup: support case sent on 25 Dec, 15:49 (settings.aws.com, Support). Never run both, and never the laptop against Supabase: two simulators would mix two matches |
 | **Ask limit** | Done on 25 Dec: 5 questions a minute per fan, `ASK` in `chat/rate_limit.py`, the sixth gets 429. Contract tests were not run on the laptop (Saarthak's choice), so check that CI is green before the server takes the new image. With Redis away, chat and Ask count in each backend's memory (Saarthak, 25 Dec) |
 | **5.3 innings summary** | Backend done on 25 Dec: `ai/highlights.py`, `ai/summary.py`, `GET /summary`, a worker job. The AI gets everything (both scorecards, phases, quirks, season) and decides itself; 100 to 150 words. 16 short and 8 long summaries tried with the real AI: 23 accepted at once. CI is green for `d16331d`. **Website part written on 25 Dec:** `features/SummaryCard.tsx` in the feed, `features/Story.tsx` with 4 slides (text, best over, top knock, best spell). The text waits for a tap, the others move on after 5 s; hold pauses; never opens by itself. Tried in Chrome on phone and desktop with made-up data, not yet with a real match and the real AI. The newest card stays on top of the feed (Saarthak), older ones at their ball |
@@ -360,3 +360,50 @@ Nothing here blocks the engine.
 - Redis Cloud, only if we use Render: check the region. Traffic limits (about 5 GB a month, 100 operations a second) come from third-party pages, so check those too.
 - Supabase: check that Pool Size is 15.
 - More to test early: PRD 28.2.
+
+### Review of the live site and ideas (25 Dec, night). Proposals: nothing here is decided or built
+
+Real Cricbuzz could not be opened (Claude's browser blocks the site); ideas come from third-party descriptions and general knowledge. Our own site was looked at on a wide screen only, logged out: the phone layout still needs a look.
+
+**Points still missing on the live link:** AI is off, so M6 and AI moderation do not count yet; no `README.md` (required); the test with 50 clients was never run; `ARCHITECTURE.md` still says AWS Mumbai; none of push and PWA is built, voice was never tried with a microphone.
+
+**Found while looking**
+- Catch me up, from the code, not tried: the last ball is only kept in memory, so closing or reloading the page loses the offer. Only 300 balls are kept, so a longer break is counted too low, and replaying 300 balls at 420 ms takes 2 minutes. Proposed: remember the last ball in `localStorage`, replay only the big moments.
+- Caching: `/graphs` and `/season` read Postgres on every request, and answers have no `Cache-Control`. Proposed: keep them in backend memory until the next over, let browsers keep finished matches, and replace the website's polling with refetches on WebSocket messages.
+- "No points yet. The first over decides." also shows in over 12. All out shows as 126/10. An old match has no graphs, though `/graphs?loop=` exists. Player names can't be clicked. The guess buttons were blank for a moment when a new over opened.
+
+**Ideas**
+- Open route (Saarthak wants one, without login, with only a slight effect on the match). Claude's proposal: `POST /api/matches/demo/cheer {team}`, a crowd meter that moves the odds by a few percent at most, limited per address. The simulator would get the crowd's level in the answer to each ball, so it still knows nothing about Redis.
+- Win chance: play the rest of the match many times with our own engine and count. Code makes the number, the AI only explains it. Measure the CPU time first.
+- Guesses: what other fans picked, streaks, beat the AI pundit. Buckets and points stay as the contest says.
+- Player pages, more graphs (win chance, wagon wheel per batter, partnerships, run rate), turning point of the match by AI, player of the match.
+
+**Saarthak's choices (25 Dec, night)**
+- First the missing points: AI for real viewers with a daily limit, test with 50 clients on the live link, README and ARCHITECTURE.
+- After that he wants: win chance with turning point, player pages, more graphs. He asked for more ideas too.
+- Open route: he wants other ideas than `cheer`, so nothing is in the PRD yet. On the table: the crowd votes for the next bowler (Claude's favourite: only bowlers the rules allow, odds untouched, without votes the simulator picks as today); a vote on the weather; a live score image for any website.
+- Cricbuzz: Claude's browser tool refuses the site, also when tried again. Don't try other ways; Saarthak can paste screenshots.
+
+**Everything still to build, in batches, in the order Saarthak chose (25 Dec, night)**
+
+He wants no new open route: from outside only the contest's endpoints; the rest is for our website, behind the rate limiter and Caddy.
+
+| Order | Batch | What is in it |
+|---|---|---|
+| 1 | **A. AI money** (in progress) | Daily cap = money left / days until 12 January, starting at about $2.50, from the tokens we log. Hidden tabs, or tabs idle for 10 minutes, don't count as viewers. Commentary, summaries and previews only while somebody watches. Then the OpenAI key on the server, and AI on. Saarthak writes the core, Claude writes detailed STEP notes with syntax |
+| 2 | **H. Bonus** | PWA with offline scorecard, voice Ask tried with a microphone, push alerts for wickets |
+| 3 | **C. API** | Website-only endpoints closed to outsiders, caching (graphs, season, old matches), less polling |
+| 4 | **D. Fixes** | Catch me up, guesses more exciting, small texts, graphs on old matches, phone layout |
+| 5 | **F. Players and graphs** | Player pages, batter v bowler, player of the match, more graphs |
+| 6 | **E. Win chance** | The number from our engine, its live graph, turning point explained by AI |
+| 7 | **G. AI match preview** | Form, table and who to watch, when a new T20 starts |
+| 8 | **I. Documents** | README (required), ARCHITECTURE, PRD, submission |
+| 9 | **B. Proof on the live link** | 50 clients, every contest endpoint from outside, stop a backend, phone on mobile data. Last by his choice; Claude warned that 20 points hang on it, so keep time for it |
+
+- Not chosen: key moments filter, cheer, votes, score image. Still open from PRD 25: Google sign-in, chat design, settings, reports and bans.
+
+**Batch A, how it is built**
+
+1. **Daily cap (done, 25 Dec).** `ai/budget.py`, tests in `tests/unit/test_budget.py`; table `ai_days` (migration `0003_ai_days`) counts tokens per Indian day, in Postgres because Redis forgets and three processes spend. Steps 1 and 2 are Saarthak's, 3 to 5 were finished by Claude in the wrap-up. 371 unit and 97 contract tests pass; on a real Postgres, 200 answers saved at once are all counted. Commentary may use 70% of the day, Ask all of it (Claude's number, Saarthak can change it). After 12 January everything that is left may be spent in one day. Connected: `client.ask` calls `add` for every answer; `may_spend` is asked by commentary (then the template stays), summary (then none), Ask (503, "Ask is done for today. It is back tomorrow.") and the chat judge (then the word lists and OpenAI's free moderation decide). **Migrate Supabase before the server gets this code**: without the table `ai_days`, the worker and Ask fail as soon as the AI is on. The limit is checked before an answer, so answers already on their way can go slightly over. Tests on the laptop with a key in `.env` (`test_real_messages`) spend a little that is not counted. An answer that times out may cost money that we don't count.
+2. Hidden or idle tabs don't count as viewers. A client that never reports (a script) counts as active.
+3. Everything checks for active viewers. Then migrate Supabase, add the key on the server, AI on.

@@ -257,7 +257,17 @@ def test_step10_it_never_ends(talk):
 # ---------- answer: ready-made ----------
 
 
+def money(monkeypatch, left: bool) -> None:
+    async def may_spend(share):
+        assert share == agent.budget.EVERYTHING
+        return left
+
+    monkeypatch.setattr(agent.budget, "may_spend", may_spend)
+
+
 def test_answer(monkeypatch):
+    money(monkeypatch, True)
+
     async def think(state, question):
         assert state is not STATE, "A copy: the real one changes with the next ball"
         return outcome
@@ -276,6 +286,8 @@ def test_answer(monkeypatch):
 
 
 def test_answer_without_the_ai(monkeypatch):
+    money(monkeypatch, True)
+
     async def think(state, question):
         raise TimeoutError
 
@@ -286,3 +298,15 @@ def test_answer_without_the_ai(monkeypatch):
         with pytest.raises(agent.AppError) as caught:
             asyncio.run(agent.answer("?"))
         assert caught.value.status == 503
+
+
+def test_answer_without_money(monkeypatch):
+    async def think(state, question):
+        pytest.fail("This would cost money")
+
+    money(monkeypatch, False)
+    monkeypatch.setattr(agent, "think", think)
+    monkeypatch.setattr(agent.client, "ai", object())
+    with pytest.raises(agent.AppError) as caught:
+        asyncio.run(agent.answer("?"))
+    assert (caught.value.status, caught.value.code) == (503, "AI_UNAVAILABLE")

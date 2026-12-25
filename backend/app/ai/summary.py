@@ -18,7 +18,7 @@ import logging
 import openai
 
 from app import models
-from app.ai import client
+from app.ai import budget, client
 from app.ai.commentary import NAMES, STYLES
 from app.ai.highlights import highlights
 from app.ai.number_check import unknown_numbers
@@ -245,6 +245,8 @@ async def start_summary(loop_id: int, state: MatchState, ball: Ball) -> None:
         return
     # After a crash the worker does its last ball again. Don't pay twice
     if await models.InningsSummary.exists(loop_id=loop_id, innings=inn.number):
+        return
+    if not await budget.may_spend(budget.COMMENTARY):
         return
 
     loop = await models.Loop.get(id=loop_id)

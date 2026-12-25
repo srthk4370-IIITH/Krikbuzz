@@ -204,6 +204,17 @@ class WorkerState(Model):
         table = "worker_state"
 
 
+class AiDay(Model):
+    """How many tokens the AI used on one day, over all processes. ai/budget.py."""
+
+    day = fields.CharField(primary_key=True, max_length=10)  # "2026-12-28", a day in India
+    tokens_in = fields.BigIntField(default=0)
+    tokens_out = fields.BigIntField(default=0)
+
+    class Meta:
+        table = "ai_days"
+
+
 # ---------- Fans ----------
 
 

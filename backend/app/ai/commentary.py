@@ -7,7 +7,7 @@ import logging
 import openai
 
 from app import models
-from app.ai import client
+from app.ai import budget, client
 from app.ai.number_check import unknown_numbers
 from app.ai.templates import REGIONS
 from app.bus import tell_fans
@@ -189,6 +189,8 @@ async def start_commentary(loop_id: int, state: MatchState, ball: Ball) -> None:
     if match.last_seq - ball.seq > 2:
         return
     if await viewers.total() == 0:
+        return
+    if not await budget.may_spend(budget.COMMENTARY):  # the template line stays
         return
     # The facts now, not in the task: state changes with the next ball
     facts = facts_for(state, ball, await recent_balls(loop_id, ball))

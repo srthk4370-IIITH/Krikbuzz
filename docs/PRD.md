@@ -2054,8 +2054,8 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 
 | Limit | Suggested |
 |---|---|
-| AI commentary per day | About 4 hours (roughly $0.45, measured 25 Dec: about 11 cents an hour) |
-| Reserved for Ask and summaries | $1 |
+| AI per day **[Agreed 25 Dec, built]** | Money left (from about $2.50) divided by the days until 12 January, so about $0.14 a day. `ai/budget.py` counts the tokens |
+| Commentary and summaries | 70% of the day. Ask and the chat judge may use all of it |
 | Ask per fan | 5 a minute |
 | Login attempts per IP | To decide |
 | Sockets per IP | To decide; their test opens 50, maybe from one IP |
