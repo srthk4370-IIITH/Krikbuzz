@@ -249,3 +249,45 @@
     text-shadow: 0 0 40px rgb(235 250 238 / 0);
   }
 }
+
+/* The story of an innings: features/Story.tsx */
+.story::backdrop {
+  background: rgb(0 0 0 / 0.75);
+}
+.story-bar {
+  animation: fill 5s linear backwards;
+  transform-origin: left;
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.story-rise {
+  animation: rise 0.45s var(--ease-out-soft) backwards;
+  transform-origin: bottom;
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+.story-draw {
+  stroke-dasharray: 1;
+  animation: draw 0.5s var(--ease-out-soft) backwards;
+}
+@keyframes draw {
+  from {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+}
+.story-drop {
+  animation: drop 0.4s var(--ease-out-soft) backwards;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+}

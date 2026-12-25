@@ -5,7 +5,7 @@
 # For your laptop there is docker-compose.dev.yml, with only Postgres and Redis.
 #
 # It needs .env and Caddyfile next to it. .env must also set SITE_ADDRESS (the domain Caddy
-# serves) and APP_IMAGE (ghcr.io/<owner in lowercase>/krikbuzz-backend:latest).
+# serves), APP_IMAGE (ghcr.io/<owner in lowercase>/krikbuzz-backend:latest) and EDGE_KEY.
 #
 # READ: how containers find each other. Compose puts them in one private network, where each
 # service name is an address: backend1, redis, caddy. Nobody outside can reach them, except
@@ -45,6 +45,7 @@ services:
     ports: ["80:80", "443:443"] # the only ports open to the internet
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+      EDGE_KEY: ${EDGE_KEY:?set EDGE_KEY in .env}
     volumes: # a container forgets its files when it is replaced. These stay outside it
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data # certificates: losing them means asking for new ones

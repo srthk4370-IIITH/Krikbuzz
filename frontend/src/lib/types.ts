@@ -61,20 +61,47 @@ export type ChatReply =
   | { type: 'chat_sent'; ref: number; message: ChatMessage }
   | { type: 'chat_error'; ref: number | null; status: number; code: string; message: string }
 
-// Not listed here, and ignored for now: innings_summary, chat_deleted
+// Not listed here, and ignored for now: chat_deleted
 export type Message =
   | Snapshot
   | Ball
   | { type: 'status'; status: MatchStatus }
   | { type: 'heartbeat'; latestSeq: number }
   | ({ type: 'commentary'; seq: number } & Commentary)
-  | { type: 'leaderboard'; loopNo: number; over: number }
+  | ({ type: 'leaderboard' } & OverResult)
   | ({ type: 'chat' } & ChatMessage)
+  | ({ type: 'innings_summary'; loopNo: number } & Summary)
   | ChatReply
+
+// Our code picks the three, the AI writes the captions: backend/app/ai/highlights.py
+export type Highlight = { caption: string } & (
+  | { kind: 'best_over'; over: number; runs: number; bowler: string; balls: number[] }
+  | ({
+      kind: 'top_knock'
+      runs: number
+      balls: number
+      fours: number
+      sixes: number
+      out: boolean
+      shots: { zone: number; runs: number }[]
+    } & Person)
+  | ({
+      kind: 'best_spell'
+      overs: string
+      wickets: number
+      runs: number
+      economy: number
+      victims: string[]
+    } & Person)
+)
+export type Summary = { innings: number; text: string; highlights: Highlight[] }
 
 export type MatchInfo = { teams: { short: string; name: string }[]; viewers: number }
 
 export type AskAnswer = { answer: string; sources: string[]; asOfSeq: number; refused: boolean }
+
+// An over has been scored. points: what each guess gets, such as { '0-5': 3, '6-10': 10, '11+': 3 }
+export type OverResult = OpenOver & { loopNo: number; runs: number; points: Record<Bucket, number> }
 
 export type User = { id: string; email: string; name: string; role: 'fan' | 'admin' }
 

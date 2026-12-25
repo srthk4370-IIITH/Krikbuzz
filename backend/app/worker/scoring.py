@@ -5,7 +5,8 @@
         Ravi guessed "11+"      one group off    3 points
         Isha guessed "0-5"      one group off    3 points
 
-Then every fan gets the new top 10, in a "leaderboard" message.
+Then every fan gets a "leaderboard" message: the new top 10, the runs of the over, and the points
+for each group. The website knows its own fan's guess, so it can show the result at once.
 """
 
 from app.bus import tell_fans
@@ -40,17 +41,27 @@ async def score_over(loop_id: int, state: MatchState, ball: Ball) -> None:
     if inn.current_bowler is not None and not inn.complete:
         return
 
-    actual = bucket_for(inn.over_runs[ball.over])  # extras are in there too
+    runs = inn.over_runs[ball.over]  # extras are in there too
+    actual = bucket_for(runs)
+    points = {guess: points_for(guess, actual) for guess in BUCKETS}
     # Everyone with the same guess gets the same points, so three updates do for any number of
     # fans. Only "pending" rows: if the worker does this ball twice, the second time does nothing
-    for guess in BUCKETS:
+    for guess, earned in points.items():
         await Prediction.filter(
             loop_id=loop_id, innings=ball.innings, over=ball.over, bucket=guess, status="pending"
-        ).update(points=points_for(guess, actual), status="scored")
+        ).update(points=earned, status="scored")
 
     rows = await leaderboard(loop_id, limit=10)
     if rows:
         top = [{key: row[key] for key in ("rank", "name", "points", "exact")} for row in rows]
         await tell_fans(
-            {"type": "leaderboard", "loopNo": state.loop_no, "over": ball.over, "top": top}
+            {
+                "type": "leaderboard",
+                "loopNo": state.loop_no,
+                "innings": ball.innings,
+                "over": ball.over,
+                "runs": runs,
+                "points": points,
+                "top": top,
+            }
         )

@@ -1,0 +1,148 @@
+# Hindi abuse, never allowed in chat or in names. One per line, lowercase.
+# moderation.py compares these by sound, see sound(): "chutiya" also finds "chootiya", "chuttiya"
+# and "chutiyaa". So one spelling is enough, unless it really sounds different.
+# A line with spaces is a phrase: it only counts when the words follow each other.
+#
+# Not here on purpose: "chod" and "chhod" (chhod do = leave it), "maar", "maa", "gandi", "bc"
+# (because). They are harmless in most messages. The AI judge looks at the whole sentence.
+
+bahenchod
+behenchod
+behanchod
+bhenchod
+bhenchodd
+behen chod
+bhen chod
+bhen ke
+behen ke lode
+bhen ke lode
+bhadva
+bhadve
+bhadvi
+bhosad
+bhosada
+bhosda
+bhosdi
+bhosdike
+bhosadike
+bhosdike
+bhosdivale
+bhosdi ke
+bhosdi vale
+bsdk
+bkl
+chinal
+chodu
+chut
+chutad
+chutia
+chutiya
+chutiye
+chutiyo
+chutiyapa
+chutye
+chutya
+chutmarike
+gand
+gand mara
+gandmara
+gandu
+gandfat
+harami
+haramkhor
+haramjada
+haramjade
+haramjadi
+hijda
+hijde
+hijra
+jhant
+jhantu
+jhatu
+kamina
+kamine
+kamini
+kuttiya
+kutiya
+kutta
+kutte
+lauda
+laude
+lavda
+lavde
+loda
+lode
+lodu
+lund
+madarchod
+maderchod
+madarchot
+madrchod
+madar chod
+maa chuda
+maa chod
+maa ki chut
+maa ki aankh
+maa ka bhosda
+mkc
+randi
+randva
+suar
+suvar
+suar ki aulad
+kutte ki aulad
+gadhe ki aulad
+najayaj aulad
+tatti
+tere baap ka naukar
+teri maa ki
+teri maa ka
+teri ma ki
+teri ma ka
+teri behen ki
+teri bhen ki
+teri bahan ki
+tere maa ki
+
+# The same in Hindi script
+भोसड़ी
+भोसडी
+भोसड़ीके
+भोसड़ीवाले
+भड़वा
+भड़वे
+बहनचोद
+बेहनचोद
+भेनचोद
+चूत
+चूतिया
+चुतिया
+चूतिये
+चुतिये
+गांड
+गाँड
+गांडू
+गाँडू
+हरामी
+हरामखोर
+हरामज़ादा
+हरामजादा
+हरामज़ादे
+हरामजादे
+कमीना
+कमीने
+कुत्ता
+कुत्ते
+कुतिया
+झांट
+लौड़ा
+लौड़े
+लंड
+मादरचोद
+रंडी
+सूअर
+सुअर
+टट्टी
+तेरी माँ की
+तेरी मां की
+तेरी बहन की

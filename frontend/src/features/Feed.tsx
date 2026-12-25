@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Empty, QuietButton } from '../components'
 import { kindOf } from '../lib/shots'
-import type { Ball } from '../lib/types'
+import type { Ball, Summary } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
+import Story from './Story'
+import SummaryCard, { useSummaries } from './SummaryCard'
 
 // The two who write our commentary: backend/app/ai/commentary.py
 const COMMENTATORS = { calm: 'Professor Googly', loud: 'Bunty Dhamaka' }
@@ -13,21 +15,35 @@ export default function Feed() {
   const balls = useMatch((match) => match.balls)
   const liveSince = useMatch((match) => match.liveSince)
   const [count, setCount] = useState(PAGE)
+  // Kept here, not in the card: the card can go away while somebody reads
+  const [story, setStory] = useState<{ summary: Summary; ball: Ball } | null>(null)
   // The server doesn't tell us if the AI is switched on. But if it wrote one of the last ten lines,
   // the next one is on its way too
   const aiIsOn = balls.slice(0, 10).some((ball) => ball.commentary.source === 'ai')
 
+  const summaries = useSummaries(balls)
+  const newest = summaries[0]
+
   if (balls.length === 0) return <Empty>The first ball is on its way.</Empty>
   return (
     <>
+      {/* The newest stays on top, or nobody would find it after 40 more balls */}
+      {newest && <SummaryCard {...newest} onOpen={() => setStory(newest)} />}
       <ol>
         {balls.slice(0, count).map((ball, place) => (
           <li key={ball.seq} className={ball.seq > liveSince ? 'animate-arrive' : ''}>
             <Headline ball={ball} />
+            {summaries.slice(1).map(
+              (one) =>
+                one.ball.seq === ball.seq && (
+                  <SummaryCard key="story" {...one} onOpen={() => setStory(one)} />
+                ),
+            )}
             <Row ball={ball} waiting={aiIsOn && place < 3 && ball.seq > liveSince} />
           </li>
         ))}
       </ol>
+      {story && <Story {...story} onClose={() => setStory(null)} />}
       {balls.length > count && (
         <QuietButton className="mt-3 w-full" onClick={() => setCount(count + PAGE)}>
           Earlier balls

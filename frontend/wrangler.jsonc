@@ -1,0 +1,23 @@
+// Settings of our Cloudflare Worker. PRD 20. Put it online, from frontend/:
+//   npm run build
+//   npx wrangler deploy
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "krikbuzz",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "dist",
+    // An unknown path such as /season gets index.html, and React Router shows the page
+    "not_found_handling": "single-page-application",
+    // Only these start our program. Everything else is a file, and files are free
+    "run_worker_first": ["/api/*", "/ws", "/internal", "/internal/*"]
+  },
+  // 1,000 requests a minute from one address. The contest connects 50 clients, probably
+  // from one address, and each makes several requests
+  "ratelimits": [
+    { "name": "FLOOD", "namespace_id": "1001", "simple": { "limit": 1000, "period": 60 } }
+  ],
+  "vars": { "BACKEND_URL": "https://krikbuzz-api.duckdns.org" }
+  // EDGE_KEY is a secret, so it isn't here:  npx wrangler secret put EDGE_KEY
+}

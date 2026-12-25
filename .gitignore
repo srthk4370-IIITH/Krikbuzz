@@ -1,6 +1,7 @@
 # Secrets
 .env
 .env.*
+.dev.vars*
 !.env.example
 *firebase*.json
 *service-account*.json

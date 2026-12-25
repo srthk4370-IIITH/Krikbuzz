@@ -1,12 +1,15 @@
 import { create } from 'zustand'
 import type {
   Ball,
+  Bucket,
   ChatMessage,
   Commentary,
   MatchStatus,
   Message,
   OpenOver,
+  OverResult,
   Person,
+  Prediction,
   Score,
   Snapshot,
 } from '../lib/types'
@@ -17,6 +20,8 @@ import type {
 const KEEP = 300 // balls in the feed, a bit more than one T20
 const KEEP_CHAT = 200
 const WORTH_IT = 4 // fewer missed balls than this: no need to offer a replay
+
+export type GuessResult = OpenOver & { runs: number; guess: Bucket; points: number }
 
 export type MatchState = {
   connected: boolean
@@ -32,6 +37,7 @@ export type MatchState = {
   chat: ChatMessage[] // oldest first
   liveSince: number // the newest ball when we connected. Later ones were seen live
   missed: { after: number; upTo: number } | null // while we were away, for "Catch me up"
+  guessResult: GuessResult | null // how this fan's guess for the last over went
 }
 
 export const EMPTY: MatchState = {
@@ -48,6 +54,7 @@ export const EMPTY: MatchState = {
   chat: [],
   liveSince: 0,
   missed: null,
+  guessResult: null,
 }
 
 /** Which over can be guessed after this ball. The same table as PRD 15.2. */
@@ -56,6 +63,13 @@ export function openOverAfter(ball: Ball): OpenOver | null {
     return ball.innings === 1 ? { innings: 2, over: 1 } : null
   }
   return { innings: ball.innings, over: ball.over + 1 }
+}
+
+/** How this fan's guess went. Null without a guess for that over. */
+export function resultOf(over: OverResult, mine: Prediction[] | undefined): GuessResult | null {
+  const guess = mine?.find((row) => row.innings === over.innings && row.over === over.over)?.bucket
+  if (!guess) return null
+  return { innings: over.innings, over: over.over, runs: over.runs, guess, points: over.points[guess] }
 }
 
 /** Put balls in the feed: newest first, each one once. */
@@ -144,6 +158,8 @@ type Actions = {
   addOlder: (balls: Ball[]) => void // the balls before we arrived, for the feed only
   addChat: (messages: ChatMessage[]) => void
   caughtUp: () => void
+  showGuessResult: (result: GuessResult) => void
+  hideGuessResult: () => void
 }
 
 export const useMatch = create<MatchState & Actions>((set) => ({
@@ -152,5 +168,7 @@ export const useMatch = create<MatchState & Actions>((set) => ({
   setConnected: (connected) => set({ connected }),
   addChat: (messages) => set((state) => ({ chat: mergeChat(state.chat, messages) })),
   caughtUp: () => set({ missed: null }),
+  showGuessResult: (guessResult) => set({ guessResult }),
+  hideGuessResult: () => set({ guessResult: null }),
   addOlder: (balls) => set((state) => ({ balls: merge(balls, state.balls) })),
 }))

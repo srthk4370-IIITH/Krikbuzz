@@ -12,6 +12,7 @@ os.environ.setdefault("INTERNAL_KEY", "unused")
 
 from app.errors import AppError
 from app.predictions import routes
+from app.worker import scoring
 from app.worker.finish import winner_id
 from app.worker.scoring import bucket_for, points_for
 
@@ -40,6 +41,39 @@ def test_bucket_for(runs, bucket):
 )
 def test_points_for(guess, actual, points):
     assert points_for(guess, actual) == points
+
+
+def test_score_over_tells_the_fans_the_result(monkeypatch):
+    """The website finds its fan's own points in this message."""
+    updates, sent = {}, []
+
+    class Rows:
+        def __init__(self, **which):
+            assert which["status"] == "pending"
+            self.guess = which["bucket"]
+
+        async def update(self, **values):
+            updates[self.guess] = values["points"]
+
+    async def leaderboard(loop_id, limit):
+        return [{"rank": 1, "user_id": "x7Kp", "name": "Asha", "points": 10, "exact": 1}]
+
+    async def tell(message):
+        sent.append(message)
+
+    monkeypatch.setattr(scoring.Prediction, "filter", Rows)
+    monkeypatch.setattr(scoring, "leaderboard", leaderboard)
+    monkeypatch.setattr(scoring, "tell_fans", tell)
+    inn = SimpleNamespace(current_bowler=None, complete=False, over_runs={12: 8})
+    state = SimpleNamespace(innings=[inn], loop_no=57)
+    asyncio.run(scoring.score_over(9, state, SimpleNamespace(innings=1, over=12)))
+
+    points = {"0-5": 3, "6-10": 10, "11+": 3}
+    assert updates == points
+    assert sent[0] | {"top": None} == {
+        "type": "leaderboard", "loopNo": 57, "innings": 1, "over": 12,
+        "runs": 8, "points": points, "top": None,
+    }
 
 
 @pytest.mark.parametrize(

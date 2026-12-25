@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Ball, Snapshot } from '../lib/types'
-import { afterMessage, EMPTY, type MatchState, mergeChat, openOverAfter } from './match'
+import { afterMessage, EMPTY, type MatchState, mergeChat, openOverAfter, resultOf } from './match'
 
 const someone = { id: 1, name: 'A. Rawat' }
 const score = (runs: number) => ({
@@ -58,6 +58,14 @@ describe('balls', () => {
     expect(state.lastSeq).toBe(3)
     expect(state.balls).toEqual([])
   })
+})
+
+test('the result of my guess', () => {
+  const over = { loopNo: 1, innings: 1, over: 12, runs: 8, points: { '0-5': 3, '6-10': 10, '11+': 3 } }
+  const guess = { innings: 1, over: 12, bucket: '11+', status: 'pending', points: null } as const
+  expect(resultOf(over, [guess])).toEqual({ innings: 1, over: 12, runs: 8, guess: '11+', points: 3 })
+  expect(resultOf(over, [{ ...guess, over: 11 }, { ...guess, innings: 2 }])).toBeNull()
+  expect(resultOf(over, undefined)).toBeNull() // not logged in
 })
 
 test('chat: oldest first, and each message once', () => {

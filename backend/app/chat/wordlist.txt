@@ -59,39 +59,7 @@ wankers
 whore
 whores
 
-# Hinglish
-behenchod
-bhenchod
-bhadwa
-bhadwe
-bhosdike
-bhosdiwale
-bsdk
-chutiya
-chutiye
-chutiyapa
-gaand
-gandu
-haraami
-harami
-haramkhor
-haramzada
-haramzade
-jhantu
-kamina
-kamine
-kutiya
-kutta
-kutte
-lauda
-laude
-lavde
-lawda
-lodu
-madarchod
+# Hindi words are in wordlist_hindi.txt, except these. By sound, "saale" would be "sale"
 mc
-randi
 saala
 saale
-suar
-tatti

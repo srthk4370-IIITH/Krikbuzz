@@ -30,20 +30,19 @@ export function kindOf(ball: Ball): Kind {
   return ball.runsBat + ball.extras > 0 ? 'run' : 'dot'
 }
 
+/** Where a shot into this zone ends. Not all on one line: the number spreads them a little, and
+    the same number always gives the same place. */
+export function landing(zone: number, runs: number, number: number): { x: number; y: number } {
+  const spread = ((number * 7919) % 19) - 9
+  const angle = ((REGIONS[zone - 1].angle + spread) * Math.PI) / 180
+  const distance = DISTANCE[runs] ?? 0.5
+  return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance }
+}
+
 /** The end of the shot: 1 is the boundary. Without a zone (wide, bowled) it stays at the pitch. */
 export function shotOf(ball: Ball): Shot {
   const kind = kindOf(ball)
   const region = ball.zone ? REGIONS[ball.zone - 1] : undefined
   if (!region) return { seq: ball.seq, kind, region: null, x: 0, y: -0.2 }
-  // Not all on one line. Worked out from seq, so the same ball is always drawn the same
-  const spread = ((ball.seq * 7919) % 19) - 9
-  const angle = ((region.angle + spread) * Math.PI) / 180
-  const distance = DISTANCE[ball.runsBat] ?? 0.5
-  return {
-    seq: ball.seq,
-    kind,
-    region: region.name,
-    x: Math.cos(angle) * distance,
-    y: Math.sin(angle) * distance,
-  }
+  return { seq: ball.seq, kind, region: region.name, ...landing(ball.zone!, ball.runsBat, ball.seq) }
 }

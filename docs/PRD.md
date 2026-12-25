@@ -1094,7 +1094,7 @@ The **only** place message JSON is built, so REST and socket balls always match.
 ```json
 { "type": "commentary", "seq": 812, "text": "...", "voice": "loud", "source": "ai" }
 { "type": "chat", "id": 991, "user": "Asha", "text": "What a shot", "at": "..." }
-{ "type": "leaderboard", "loopNo": 57, "over": 13, "top": [ { "rank": 1, "name": "Asha", "points": 33, "exact": 3 } ] }
+{ "type": "leaderboard", "loopNo": 57, "innings": 1, "over": 13, "runs": 8, "points": { "0-5": 3, "6-10": 10, "11+": 3 }, "top": [ { "rank": 1, "name": "Asha", "points": 33, "exact": 3 } ] }
 { "type": "innings_summary", "loopNo": 57, "innings": 1, "text": "...", "highlights": [ ] }
 { "type": "status", "status": "paused" }
 { "type": "heartbeat", "latestSeq": 826 }
@@ -1456,7 +1456,7 @@ return 0                              -- allowed
 
 ### 16.3 Moderation (`moderation.py`)
 
-1. **Word list:** lowercase; undo tricks (`@`→a, `0`→o, `1`→i, `3`→e, `$`→s; collapse letters repeated 3+ times; remove spaces between single letters). Match **whole words** so innocent words containing a bad one pass.
+1. **Word list:** lowercase; undo tricks (`@`→a, `0`→o, `1`→i, `3`→e, `$`→s; collapse letters repeated 3+ times; remove spaces between single letters). Match **whole words** so innocent words containing a bad one pass. Hindi (`wordlist_hindi.txt`) is compared by sound, because it has no fixed spelling in English letters, and may contain phrases.
 2. **OpenAI:** `client.moderations.create(model="omni-moderation-latest", input=text)`, 2 second timeout. Use `category_scores`:
 
    | Category | Block above [Agreed] |
@@ -1465,11 +1465,12 @@ return 0                              -- allowed
    | harassment, sexual, self-harm | 0.6 |
    | violence | 0.85, because "kill it" and "smash him" are cricket talk |
 
-3. **OpenAI fails or times out:** the word list decides; save `checked_by = "wordlist"` **[Agreed]**.
+3. **Judge [Agreed 25 Dec]:** the text model answers OK or ABUSE, at the same time as 2, also within 2 seconds. It knows Hindi and Hinglish; OpenAI's moderation hardly does. One "no" from 1, 2 or 3 blocks.
+4. **Both AIs fail or time out:** the word list decides; save `checked_by = "wordlist"` **[Agreed]**.
 
 Returns `Verdict(allowed: bool, checked_by: str)`. Used for messages and names.
 
-**Test set:** 40 messages: 10 clean, 10 abusive English, 10 abusive Hinglish, 10 cricket slang. Keep them in `tests/unit/moderation_cases.json` and run them as a test (marked so it only runs when an API key is present).
+**Test set:** 127 messages in English, Hinglish and Hindi script, abusive and harmless, with cricket slang. Keep them in `tests/unit/moderation_cases.json` and run them as a test (marked so it only runs when an API key is present).
 
 ### 16.4 Display
 
@@ -1715,7 +1716,7 @@ On reconnect or return, the snapshot shows the live score immediately. If `misse
 
 ### 19.10 Highlights
 
-Three full-screen story cards, about 5 seconds each; tap to advance, hold to pause, Escape to close. Best over: bars rise ball by ball. Top knock: runs count up while the wagon wheel draws. Best spell: wickets drop in. Motion library.
+Written: `features/Story.tsx`. Four full-screen slides: first the AI's text, which waits for a tap, then three of 5 seconds each; tap to advance, hold to pause, Escape to close. A card in the feed opens it. Best over: bars rise ball by ball. Top knock: runs count up while the wagon wheel draws. Best spell: wickets drop in. CSS animations.
 
 ### 19.11 Accessibility (M7)
 
@@ -1742,29 +1743,7 @@ VAPID keys; `GET /api/push/key`; after a tap, `Notification.requestPermission()`
 
 ## 20. Cloudflare Worker
 
-`frontend/worker/index.ts`:
-
-```
-if path starts with /internal/: 404
-if path starts with /api/ or path == /ws:
-    forward to BACKEND_URL + path + query, same method, headers and body
-    (a WebSocket upgrade passes through as a normal fetch with the Upgrade header)
-else:
-    serve static assets (single-page app: unknown paths get index.html)
-```
-
-`wrangler.jsonc`:
-```jsonc
-{
-  "name": "krikbuzz",
-  "main": "worker/index.ts",
-  "compatibility_date": "2026-12-01",
-  "assets": { "directory": "dist", "binding": "ASSETS",
-              "not_found_handling": "single-page-application",
-              "run_worker_first": ["/api/*", "/ws", "/internal/*"] },
-  "vars": { "BACKEND_URL": "https://krikbuzz-api.duckdns.org" }
-}
-```
+Written and tried locally: `frontend/worker/index.ts` and `frontend/wrangler.jsonc`, with comments. It serves the website, passes `/api` and `/ws` on to our server, answers 404 for `/internal`, stops floods (1,000 requests a minute per address), and adds the secret `EDGE_KEY`, without which Caddy answers 403.
 
 Free plan: 100,000 Worker requests a day; static files are free; a WebSocket counts once. **Test on 23 Dec:** sockets through the Worker, and the `workers.dev` address on Indian mobile networks.
 
@@ -1950,8 +1929,8 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 
 | What | Notes |
 |---|---|
-| Result of your guess, as soon as the over ends | A clear moment, such as "Over 12: 8 runs. You said 6-10: +10". The worker already scores the guess and sends `leaderboard`; then the website asks for `predictions/me` again. Perhaps the over's total has to be added there |
-| Chat lets Hindi abuse through | Seen: a common three-word Hindi insult. The word list only has longer forms, and OpenAI's moderation gives it 0.02, while the same in English gets 0.89. So: more words, and try the text model as a second judge for what isn't English. Test with `moderation_cases.json` |
+| ☑ Result of your guess, as soon as the over ends | A clear moment, such as "Over 12: 8 runs. You said 6-10: +10". The worker already scores the guess and sends `leaderboard`; then the website asks for `predictions/me` again. Perhaps the over's total has to be added there |
+| ☑ Chat lets Hindi abuse through | Seen: a common three-word Hindi insult. The word list only has longer forms, and OpenAI's moderation gives it 0.02, while the same in English gets 0.89. So: more words, and try the text model as a second judge for what isn't English. Test with `moderation_cases.json` |
 | Google sign-in | 14.4. Needs the Firebase web settings |
 | Chat design | Better than a plain list |
 | The ground takes too much of the screen | Rethink the balance between the ground, the numbers and the graphs |
@@ -2017,7 +1996,7 @@ Each required endpoint: success shape; no token; wrong role; bad input. Plus: 6t
 |---|---|---|---|---|
 | ☑ 5.1 | `ai/client.py` (C), `number_check.py`, commentary in the worker | S | 17.1, 17.3 | AI lines appear while someone watches |
 | ☑ 5.2 | Ask: tools, agent (AskSheet comes with the polished website) | S | 17.2 | Top scorer is answered; nonsense is refused |
-| ☐ 5.3 | Innings summary and highlight cards | B | 17.4, 19.10 | They appear when an innings ends |
+| ☑ 5.3 | Innings summary and highlight cards | B | 17.4, 19.10 | They appear when an innings ends |
 | ☑ 5.4 | Manhattan and worm graphs | B | 19.9 | Both show live data |
 | ☐ 5.5 | PWA with offline scorecard | C | 19.12 | It works offline after one visit |
 | ☐ 5.6 | Deploy; README and ARCHITECTURE first drafts | B | 26.1, 26.2 | **Every mandatory item works on the live link** |

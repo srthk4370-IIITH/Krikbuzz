@@ -18,6 +18,13 @@
 		respond 404
 	}
 
+	# Fans come through our Cloudflare Worker, which stops floods and adds this secret. Without
+	# it, somebody goes around the Worker, straight to our server
+	@outsider not header X-Edge-Key {$EDGE_KEY}
+	handle @outsider {
+		respond 403
+	}
+
 	# Everything else. Of all "handle" blocks, only the first that fits is used
 	handle {
 		# Pass it on to one of these two. WebSockets need no extra setting

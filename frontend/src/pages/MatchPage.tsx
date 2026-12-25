@@ -6,6 +6,7 @@ import AskBar from '../features/AskBar'
 import CatchUp from '../features/CatchUp'
 import ChatPanel from '../features/ChatPanel'
 import Feed from '../features/Feed'
+import GuessResult from '../features/GuessResult'
 import Intro, { useIntro } from '../features/Intro'
 import LeaderboardPanel from '../features/LeaderboardPanel'
 import PredictPanel, { MyGuesses } from '../features/PredictPanel'
@@ -16,8 +17,8 @@ import { api } from '../lib/api'
 import { chatReply, connectionLost } from '../lib/chat'
 import { useSession } from '../lib/session'
 import { connect } from '../lib/socket'
-import type { Ball } from '../lib/types'
-import { useMatch } from '../store/match'
+import type { Ball, Prediction } from '../lib/types'
+import { resultOf, useMatch } from '../store/match'
 
 // Loaded only when somebody opens the tab: the chart package is as big as the rest of the website
 const GraphsPanel = lazy(() => import('../features/GraphsPanel'))
@@ -98,6 +99,7 @@ function Wide() {
         className="pointer-events-none absolute bottom-12 px-4 *:pointer-events-auto"
         style={{ left: inset.left, right: inset.right }}
       >
+        <GuessResult />
         <CatchUp onShow={setReplay} />
         <AskBar />
       </Appear>
@@ -155,6 +157,7 @@ function Narrow() {
         </div>
       </Panel>
       <div className="fixed inset-x-0 bottom-0 z-10 bg-linear-to-t from-night via-night/85 to-transparent px-3 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <GuessResult />
         <CatchUp onShow={setReplay} />
         <AskBar />
       </div>
@@ -212,7 +215,7 @@ function useLiveMatch() {
   const queryClient = useQueryClient()
 
   useEffect(() => {
-    const { receive, setConnected } = useMatch.getState()
+    const { receive, setConnected, showGuessResult } = useMatch.getState()
     const askAgain = (...keys: string[]) => {
       for (const key of keys) queryClient.invalidateQueries({ queryKey: [key] })
     }
@@ -227,8 +230,18 @@ function useLiveMatch() {
       onMessage: (message) => {
         receive(message)
         if (message.type === 'chat_sent' || message.type === 'chat_error') chatReply(message)
-        // An over has been scored: ask for the points again
-        if (message.type === 'leaderboard') askAgain('predictions', 'leaderboard')
+        // An over has been scored. The result first, from the guess we know: when a T20 has just
+        // ended, the server already gives us the guesses of the next one
+        if (message.type === 'leaderboard') {
+          const mine = queryClient.getQueryData<{ predictions: Prediction[] }>([
+            'predictions',
+            message.loopNo,
+          ])
+          const result = resultOf(message, mine?.predictions)
+          if (result) showGuessResult(result)
+          askAgain('predictions', 'leaderboard')
+        }
+        if (message.type === 'innings_summary') askAgain('summary')
         // Only for new balls. After a break, the missed ones come all at once
         if (message.type === 'ball' && message.seq > newest) {
           askAgain('scorecard')
@@ -239,7 +252,7 @@ function useLiveMatch() {
         // Every new connection starts with a snapshot. Get what we missed in the meantime
         if (message.type === 'snapshot') {
           newest = message.latestSeq
-          askAgain('chat', 'scorecard', 'graphs', 'match')
+          askAgain('chat', 'scorecard', 'graphs', 'match', 'summary')
         }
         // The first visit: a snapshot has the score, but no balls. 140 are a whole innings, so the
         // ground gets all its shots, and we can count what the batters have (lib/stats.ts)
