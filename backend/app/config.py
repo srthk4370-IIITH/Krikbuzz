@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     # AI
     openai_api_key: str = ""
     openai_model: str = "gpt-6-luna"
+    openai_voice_model: str = "gpt-4o-mini-tts"
     ai_commentary: bool = False
 
     # Login

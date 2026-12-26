@@ -16,6 +16,17 @@ export function inningsBalls(balls: Ball[], loopNo: number, innings: number): Ba
   return mine[mine.length - 1].seq - first.seq === mine.length - 1 ? mine : null
 }
 
+/** The balls of the over that is on, or of the one that has just ended. Oldest first. */
+export function overBalls(balls: Ball[]): Ball[] {
+  const newest = balls[0]
+  return balls
+    .filter(
+      (ball) =>
+        ball.loopNo === newest.loopNo && ball.innings === newest.innings && ball.over === newest.over,
+    )
+    .reverse()
+}
+
 export function batting(balls: Ball[], id: number): Batting {
   const mine = balls.filter((ball) => ball.batter.id === id)
   return {

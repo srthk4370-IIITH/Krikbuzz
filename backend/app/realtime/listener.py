@@ -52,7 +52,8 @@ async def handle(message: dict) -> None:
     if message["type"] != "ball":
         if message["type"] == "commentary":
             # For fans who connect later: they get the ball from the window
-            line = {key: message[key] for key in ("text", "source", "voice")}
+            parts = ("text", "hinglish", "hinglishSource", "source", "voice")
+            line = {key: message[key] for key in parts if key in message}
             live.window.replace_commentary(message["seq"], line)
         hub.broadcast(json.dumps(message))
         return

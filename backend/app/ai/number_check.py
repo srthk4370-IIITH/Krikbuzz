@@ -28,6 +28,11 @@ WORDS = {
     "four": 4, "fourth": 4, "five": 5, "fifth": 5, "six": 6, "sixth": 6, "seven": 7,
     "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "twenty": 20,
     "thirty": 30, "forty": 40, "fifty": 50, "half-century": 50, "hundred": 100, "century": 100,
+    # Hinglish. "do" (2) is missing: it is an English word too. "das" (10) is also a surname. The
+    # AI is told to write numbers as digits, so these are for what slips through
+    "teen": 3, "chaar": 4, "chauka": 4, "chauke": 4, "chowka": 4, "paanch": 5, "chhe": 6,
+    "chhakka": 6, "chhakke": 6, "chakka": 6, "chakke": 6, "saat": 7, "aath": 8, "pachaas": 50,
+    "ardhshatak": 50, "shatak": 100,
 }
 
 

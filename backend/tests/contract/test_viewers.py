@@ -27,7 +27,7 @@ def with_redis(test) -> None:
         try:
             await test()
         finally:
-            await viewers.client.delete("viewers:api1", "viewers:api2")
+            await viewers.client.delete("viewers:api1", "viewers:api2", "hinglish:api1", "listening:api1")
             await viewers.client.aclose()
 
     asyncio.run(run())
@@ -44,7 +44,7 @@ def test_total_adds_up_both_backends():
 
 
 def test_a_backend_reports_its_fans_and_is_forgotten_later(monkeypatch):
-    monkeypatch.setattr(viewers.hub, "clients", {Client(), Client(), Client(active=False)})
+    monkeypatch.setattr(viewers.hub, "clients", {Client(), Client(hinglish=True), Client(active=False)})
     monkeypatch.setattr(viewers.settings, "backend_id", "api1")
 
     async def test():
@@ -52,6 +52,7 @@ def test_a_backend_reports_its_fans_and_is_forgotten_later(monkeypatch):
         await asyncio.sleep(0.3)
         reporter.cancel()
         assert await viewers.total() == 2
+        assert await viewers.hinglish() == 1
         assert 0 < await viewers.client.ttl("viewers:api1") <= viewers.KEEP
 
     with_redis(test)

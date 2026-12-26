@@ -77,6 +77,7 @@ class Loop(Model):
     winner = link("Team", null=True)  # null for a tie
     result_text = fields.CharField(max_length=120, null=True)
     scorecard = fields.JSONField(null=True)  # saved once, at the end
+    preview = fields.JSONField(null=True)  # by the AI, at the start: ai/preview.py
     started_at = fields.DatetimeField(auto_now_add=True)
     ended_at = fields.DatetimeField(null=True)
 
@@ -122,7 +123,8 @@ class Commentary(Model):
     id = fields.BigIntField(primary_key=True)
     match = link("Match")
     seq = fields.IntField()
-    text = fields.CharField(max_length=400)
+    text = fields.CharField(max_length=400)  # in English
+    hinglish = fields.CharField(max_length=400, null=True)
     voice = fields.CharField(max_length=5)  # calm, loud
     created_at = fields.DatetimeField(auto_now_add=True)
 
@@ -225,9 +227,22 @@ class AiDay(Model):
     day = fields.CharField(primary_key=True, max_length=10)  # "2026-12-28", a day in India
     tokens_in = fields.BigIntField(default=0)
     tokens_out = fields.BigIntField(default=0)
+    voice_ms = fields.BigIntField(default=0)  # how long the voice has spoken
 
     class Meta:
         table = "ai_days"
+
+
+class VoiceClip(Model):
+    """A sentence the commentator has shouted, to use it again. ai/voice.py."""
+
+    id = fields.IntField(primary_key=True)
+    text = fields.CharField(max_length=200, unique=True)
+    audio = fields.BinaryField()  # mp3
+    created_at = fields.DatetimeField(auto_now_add=True)
+
+    class Meta:
+        table = "voice_clips"
 
 
 # ---------- Fans ----------

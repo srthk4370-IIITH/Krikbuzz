@@ -6,6 +6,7 @@
 import asyncio
 import json
 import os
+import re
 from random import Random
 from types import SimpleNamespace
 
@@ -17,6 +18,7 @@ os.environ.setdefault("INTERNAL_KEY", "unused")
 
 from app.ai import commentary
 from app.ai.number_check import numbers_in, unknown_numbers
+from app.ai.templates import HINGLISH, LINES
 from app.engine.bowl import bowl
 from app.engine.rules import apply_ball, start_innings
 from app.realtime import listener, viewers
@@ -141,12 +143,14 @@ def test_step3_the_chase():
 
 
 def test_step4_messages_for():
-    rules, facts = commentary.messages_for(FACTS, "loud")
+    rules, facts = commentary.messages_for(FACTS, "loud", True)
     assert rules["role"] == "system"
     assert commentary.STYLES["loud"] in rules["content"]
     assert commentary.NAMES["loud"] in rules["content"]
     assert commentary.LENGTHS["loud"] in rules["content"]
-    assert "{" not in rules["content"], "Every gap is filled"
+    assert "{name}" not in rules["content"], "Every gap is filled"
+    assert '{"english": "...", "hinglish": "..."}' in rules["content"]
+    assert "hinglish" not in commentary.messages_for(FACTS, "loud", False)[0]["content"].lower()
     assert facts["role"] == "user"
     assert json.loads(facts["content"]) == FACTS
 
@@ -170,13 +174,37 @@ def test_step5_accept(text, line):
     assert commentary.accept(text, FACTS) == line
 
 
+BOTH = {"english": "Rawat drives for four!", "hinglish": "Rawat ka chauka!"}
+
+
+def test_both_lines():
+    assert commentary.accept_both(json.dumps(BOTH), FACTS) == tuple(BOTH.values())
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        None,
+        "Rawat drives for four!",
+        "[]",
+        json.dumps({"english": "Rawat drives for four!"}),
+        json.dumps(BOTH | {"hinglish": ""}),
+        json.dumps(BOTH | {"hinglish": "Rawat ka 7th chauka!"}),  # a made-up number
+        json.dumps(BOTH | {"english": "His 7th four!"}),
+        json.dumps(BOTH | {"hinglish": 5}),
+    ],
+)
+def test_both_lines_or_none(reply):
+    assert commentary.accept_both(reply, FACTS) is None
+
+
 # ---------- Step 6: write_line ----------
 
 
 @pytest.fixture
 def world(monkeypatch):
     """Stand-ins for OpenAI, the database and the fans. Remembers what was saved and sent."""
-    world = SimpleNamespace(reply="Rawat drives for four!", saved=[], sent=[], asked=0)
+    world = SimpleNamespace(reply=json.dumps(BOTH), saved=[], sent=[], asked=0)
 
     async def ask(messages, seconds, **options):
         world.asked += 1
@@ -198,20 +226,32 @@ def world(monkeypatch):
     return world
 
 
-def test_step6_a_good_line_is_saved_and_sent(world):
-    asyncio.run(commentary.write_line(812, FACTS, "loud"))
-    text = "Rawat drives for four!"
-    defaults = {"text": text, "voice": "loud"}
+def test_step6_both_lines_are_saved_and_sent(world):
+    asyncio.run(commentary.write_line(812, FACTS, "loud", True))
+    lines = {"text": BOTH["english"], "hinglish": BOTH["hinglish"]}
+    defaults = lines | {"voice": "loud"}
     assert world.saved == [{"match_id": "demo", "seq": 812, "defaults": defaults}]
     assert world.sent == [
-        {"type": "commentary", "seq": 812, "text": text, "voice": "loud", "source": "ai"}
+        {"type": "commentary", "seq": 812, "voice": "loud", "source": "ai", "hinglishSource": "ai"}
+        | lines
     ]
 
 
+def test_step6_only_english(world):
+    world.reply = "Rawat drives for four!"
+    asyncio.run(commentary.write_line(812, FACTS, "loud", False))
+    assert world.saved[0]["defaults"] == {"text": world.reply, "hinglish": None, "voice": "loud"}
+    # No "hinglish" in the message: the template that came with the ball has to stay
+    assert world.sent == [
+        {"type": "commentary", "seq": 812, "text": world.reply, "voice": "loud", "source": "ai"}
+    ]
+
+
+@pytest.mark.parametrize("hinglish", [True, False])
 @pytest.mark.parametrize("reply", ["His 7th four!", "", TimeoutError(), ValueError("a bug")])
-def test_step6_otherwise_nothing_happens(world, reply):
+def test_step6_otherwise_nothing_happens(world, reply, hinglish):
     world.reply = reply
-    asyncio.run(commentary.write_line(812, FACTS, "loud"))  # must not raise
+    asyncio.run(commentary.write_line(812, FACTS, "loud", hinglish))  # must not raise
     assert (world.saved, world.sent) == ([], [])
 
 
@@ -221,7 +261,7 @@ def test_step6_otherwise_nothing_happens(world, reply):
 @pytest.fixture
 def job(monkeypatch):
     """Runs start_commentary for one ball, and gives the lines it started."""
-    job = SimpleNamespace(on=True, ai=object(), newest=0, watching=1, counted=0, money=True)
+    job = SimpleNamespace(on=True, ai=object(), newest=0, watching=1, counted=0, money=True, hinglish=0)
     state, ball, recent = play("four")
 
     async def get(**_):
@@ -241,8 +281,8 @@ def job(monkeypatch):
     def run():
         started = []
 
-        async def write_line(seq, facts, voice):
-            started.append((seq, facts, voice))
+        async def write_line(seq, facts, voice, hinglish):
+            started.append((seq, facts, voice, hinglish))
 
         async def go():
             monkeypatch.setattr(commentary.settings, "ai_commentary", job.on)
@@ -259,7 +299,11 @@ def job(monkeypatch):
         return started
 
     monkeypatch.setattr(commentary.models.Match, "get", get)
+    async def hinglish():
+        return job.hinglish
+
     monkeypatch.setattr(commentary.viewers, "total", total)
+    monkeypatch.setattr(commentary.viewers, "hinglish", hinglish)
     monkeypatch.setattr(commentary.budget, "may_spend", may_spend)
     monkeypatch.setattr(commentary, "recent_balls", balls_before)
     job.run, job.ball = run, ball
@@ -267,8 +311,8 @@ def job(monkeypatch):
 
 
 def test_step7_a_line_is_started(job):
-    [(seq, facts, voice)] = job.run()
-    assert (seq, voice) == (job.ball.seq, "loud")
+    [(seq, facts, voice, hinglish)] = job.run()
+    assert (seq, voice, hinglish) == (job.ball.seq, "loud", False)
     assert facts["ball"]["event"] == "FOUR"
 
 
@@ -278,6 +322,11 @@ def test_step7_a_line_is_started(job):
 def test_step7_no_line(job, change):
     vars(job).update(change)
     assert job.run() == []
+
+
+def test_step7_hinglish_only_if_a_fan_reads_it(job):
+    job.hinglish = 1
+    assert job.run()[0][3] is True
 
 
 def test_step7_two_balls_behind_is_still_live(job):
@@ -290,6 +339,14 @@ def test_step7_two_balls_behind_is_still_live(job):
 
 def ball_text(seq: int) -> str:
     return json.dumps({"seq": seq, "commentary": {"text": "template", "source": "template"}})
+
+
+def test_every_template_has_a_hinglish_one():
+    assert HINGLISH.keys() == LINES.keys()
+    for kind, lines in HINGLISH.items():
+        # No name or place that the English ones don't know, or format() would fail
+        known = set(re.findall(r"{\w+}", " ".join(LINES[kind]) + "{batter}{bowler}{region}"))
+        assert set(re.findall(r"{\w+}", " ".join(lines))) <= known
 
 
 def test_window_replaces_the_line_of_the_right_ball():
@@ -310,7 +367,7 @@ def test_listener_puts_the_line_in_the_window_and_passes_it_on(monkeypatch):
     window.add(812, ball_text(812))
     monkeypatch.setattr(listener.live, "window", window)
     monkeypatch.setattr(listener.hub, "broadcast", sent.append)
-    line = {"text": "AI", "source": "ai", "voice": "loud"}
+    line = {"text": "AI", "hinglish": "AI bhi", "hinglishSource": "ai", "source": "ai", "voice": "loud"}
     message = {"type": "commentary", "seq": 812} | line
     asyncio.run(listener.handle(message))
     assert json.loads(window.after(0)[0][0])["commentary"] == line
@@ -321,3 +378,4 @@ def test_viewers_without_redis(monkeypatch):
     monkeypatch.setattr(viewers, "client", None)
     monkeypatch.setattr(viewers.hub, "clients", {Client(), Client(), Client(active=False)})
     assert asyncio.run(viewers.total()) == 2
+    assert asyncio.run(viewers.hinglish()) == 0

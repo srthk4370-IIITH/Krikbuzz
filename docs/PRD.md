@@ -1096,6 +1096,7 @@ The **only** place message JSON is built, so REST and socket balls always match.
 { "type": "chat", "id": 991, "user": "Asha", "text": "What a shot", "at": "..." }
 { "type": "leaderboard", "loopNo": 57, "innings": 1, "over": 13, "runs": 8, "points": { "0-5": 3, "6-10": 10, "11+": 3 }, "top": [ { "rank": 1, "name": "Asha", "points": 33, "exact": 3 } ] }
 { "type": "innings_summary", "loopNo": 57, "innings": 1, "text": "...", "highlights": [ ] }
+{ "type": "match_preview", "loopNo": 57, "text": "...", "players": [ ] }
 { "type": "status", "status": "paused" }
 { "type": "heartbeat", "latestSeq": 826 }
 { "type": "chat_deleted", "id": 991 }

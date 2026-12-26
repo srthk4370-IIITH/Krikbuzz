@@ -30,7 +30,7 @@ class Window:
         place = seq - self._balls[0][0]  # the numbers have no holes: 501 is 1 after 500
         if 0 <= place < len(self._balls):  # else the ball is too old, or not here yet
             message = json.loads(self._balls[place][1])
-            message["commentary"] = commentary
+            message["commentary"] |= commentary  # a line that isn't in there stays the template
             self._balls[place] = (seq, json.dumps(message))
 
     @property

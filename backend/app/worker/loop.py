@@ -13,7 +13,7 @@ Start at the bottom and go up. Each function calls the ones above it:
       work            read new balls, process them, wait for the bell
         load_progress   where is the bookmark? What was the score there?
         process         one ball: count it, run the jobs, move the bookmark
-          run_jobs        stats, points, end of innings and match, commentary, summary
+          run_jobs        stats, points, end of innings and match, voice, preview, commentary, summary
 """
 
 import asyncio
@@ -26,7 +26,9 @@ from tortoise.exceptions import DBConnectionError, IntegrityError, OperationalEr
 
 from app import models
 from app.ai.commentary import start_commentary
+from app.ai.preview import start_preview
 from app.ai.summary import start_summary
+from app.ai.voice import start_voice
 from app.ai.win_chance import start_win_chance
 from app.bus import MATCH_CHANNEL, bus
 from app.engine.rules import apply_ball, start_innings
@@ -59,6 +61,8 @@ JOBS = [
     score_over,
     finish,
     start_push,
+    start_voice,
+    start_preview,
     start_commentary,
     start_win_chance,
     start_summary,

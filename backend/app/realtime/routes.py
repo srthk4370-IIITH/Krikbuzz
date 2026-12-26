@@ -100,8 +100,8 @@ async def send_all(socket: WebSocket, client: Client) -> None:
         await socket.send_text(text)
 
 
-def read_watching(text: str) -> bool | None:
-    """True or False if this is {"type": "watching", "on": ...}. None if it is anything else."""
+def read_watching(text: str) -> tuple[bool, bool, bool] | None:
+    """(on, hinglish, sound) if this is {"type": "watching", "on": ...}. None if it is anything else."""
     if len(text) > 100:  # a chat message, with its long token. No need to read it twice
         return None
     try:
@@ -111,7 +111,9 @@ def read_watching(text: str) -> bool | None:
     if not isinstance(data, dict) or data.get("type") != "watching":
         return None
     on = data.get("on")
-    return on if isinstance(on, bool) else None
+    if not isinstance(on, bool):
+        return None
+    return on, data.get("hinglish") is True, data.get("sound") is True
 
 
 async def receive_all(socket: WebSocket, client: Client) -> None:
@@ -127,9 +129,9 @@ async def receive_all(socket: WebSocket, client: Client) -> None:
     try:
         while True:
             text = await socket.receive_text()
-            on = read_watching(text)
-            if on is not None:  # not "if on": False is the news that they look away
-                client.active = on
+            watching = read_watching(text)
+            if watching is not None:
+                client.active, client.hinglish, client.sound = watching
                 continue
             reply = await answer(text)
             client.queue.put_nowait(json.dumps(reply))

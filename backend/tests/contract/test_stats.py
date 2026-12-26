@@ -57,7 +57,7 @@ def test_graphs(api, old):
 def test_summary(api, old):
     """No AI in the tests, so we save one ourselves."""
     empty = api.get(f"{MATCH}/summary", params={"loop": 1})
-    assert empty.json() == {"loopNo": 1, "summaries": []}
+    assert empty.json() == {"loopNo": 1, "preview": None, "summaries": []}
     sql(
         "INSERT INTO innings_summaries (loop_id, innings, text, highlights, source, created_at) "
         "SELECT id, 1, 'Rawat did it.', '[{\"kind\": \"best_over\"}]', 'ai', now() "
@@ -67,6 +67,13 @@ def test_summary(api, old):
     assert api.get(f"{MATCH}/summary", params={"loop": 1}).json()["summaries"] == [one]
     assert api.get(f"{MATCH}/summary", params={"loop": 1, "innings": 2}).json()["summaries"] == []
     assert api.get(f"{MATCH}/summary", params={"loop": 99}).status_code == 404
+
+
+def test_voice(api, old):
+    sql("INSERT INTO voice_clips (id, text, audio, created_at) VALUES (17, 'Siiix!', 'mp3', now())")
+    reply = api.get(f"{MATCH}/voice/17")
+    assert (reply.content, reply.headers["content-type"]) == (b"mp3", "audio/mpeg")
+    assert api.get(f"{MATCH}/voice/18").status_code == 404
 
 
 def test_history(api, old):

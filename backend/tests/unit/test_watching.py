@@ -20,8 +20,10 @@ CHAT = '{"type": "chat", "ref": 1}'
 @pytest.mark.parametrize(
     ("text", "on"),
     [
-        (ON, True),
-        (OFF, False),
+        (ON, (True, False, False)),
+        (OFF, (False, False, False)),
+        ('{"type": "watching", "on": true, "hinglish": true}', (True, True, False)),
+        ('{"type": "watching", "on": true, "sound": true}', (True, False, True)),
         (CHAT, None),
         ('{"type": "watching"}', None),
         ('{"type": "watching", "on": 0}', None),
@@ -32,7 +34,7 @@ CHAT = '{"type": "chat", "ref": 1}'
     ],
 )
 def test_read_watching(text, on):
-    assert routes.read_watching(text) is on
+    assert routes.read_watching(text) == on
 
 
 def test_step1_only_active_fans_count():
@@ -45,6 +47,16 @@ def test_step1_only_active_fans_count():
     assert len(hub.clients) == 2, "Asha still gets every ball"
     hub.disconnect(rohan)
     assert hub.watching() == 0
+
+
+def test_hinglish_and_sound_count_only_who_is_there():
+    hub = Hub()
+    asha, _rohan = hub.connect("snapshot", []), hub.connect("snapshot", [])
+    assert (hub.hinglish(), hub.listening()) == (0, 0)
+    asha.hinglish = asha.sound = True
+    assert (hub.hinglish(), hub.listening()) == (1, 1)
+    asha.active = False
+    assert (hub.hinglish(), hub.listening()) == (0, 0)
 
 
 def talk(monkeypatch, *texts) -> tuple:
@@ -69,6 +81,7 @@ def talk(monkeypatch, *texts) -> tuple:
 def test_step2_the_fan_is_remembered(monkeypatch):
     assert talk(monkeypatch, OFF)[0].active is False
     assert talk(monkeypatch, OFF, ON)[0].active is True
+    assert talk(monkeypatch, ON.replace("}", ', "hinglish": true}'))[0].hinglish is True
 
 
 def test_step2_it_gets_no_answer_and_chat_goes_on(monkeypatch):

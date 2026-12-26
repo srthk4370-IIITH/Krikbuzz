@@ -1,3 +1,5 @@
+import { useLanguage } from './language'
+import { listens, useSound } from './sound'
 import type { Message } from './types'
 import { isVisible, watchFan } from './watching'
 
@@ -8,7 +10,8 @@ import { isVisible, watchFan } from './watching'
 //   - it tells the server the last ball we have (since=812), and the server sends the ones after it
 //   - 10 seconds of silence means the connection is dead, even if the browser says it is open.
 //     A paused match still sends a heartbeat every 4 seconds
-//   - it tells the server when nobody looks at the page (watching.ts), so the AI can rest
+//   - it tells the server when nobody looks at the page (watching.ts), so the AI can rest, and
+//     whether this fan reads Hinglish or has the sound on, because both cost money
 
 let current: WebSocket | null = null // the socket that is in use
 
@@ -18,6 +21,8 @@ export function sendToServer(message: object): boolean {
   current.send(JSON.stringify(message))
   return true
 }
+
+const readsHinglish = () => useLanguage.getState().language === 'hinglish'
 
 const SILENCE = 10_000
 const LONGEST_WAIT = 15_000
@@ -43,9 +48,10 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
     const query = since === null ? '' : `&since=${since}`
     socket = new WebSocket(`${protocol}://${location.host}/ws?matchId=demo${query}`)
     current = socket
-    // For the server, a new connection is a fan who watches. Tell it if that's wrong
+    // For the server, a new connection is a fan who watches, reads English and has
+    // the sound off. Tell it if that's wrong
     socket.onopen = () => {
-      if (!watching) reportWatching()
+      if (!watching || readsHinglish() || listens()) reportWatching()
     }
     socket.onmessage = receive
     socket.onclose = lost
@@ -67,7 +73,12 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
   }
 
   function reportWatching() {
-    sendToServer({ type: 'watching', on: watching })
+    sendToServer({
+      type: 'watching',
+      on: watching,
+      hinglish: readsHinglish() || undefined, // undefined isn't sent
+      sound: listens() || undefined,
+    })
   }
 
   function listenForSilence() {
@@ -112,10 +123,14 @@ export function connect({ lastSeq, onMessage, onConnection }: Options): () => vo
     watching = now
     reportWatching()
   })
+  const stopLanguage = useLanguage.subscribe(reportWatching)
+  const stopSound = useSound.subscribe(reportWatching)
   open()
 
   return () => {
     stopWatching()
+    stopLanguage()
+    stopSound()
     window.removeEventListener('online', wakeUp)
     document.removeEventListener('visibilitychange', wakeUp)
     drop()

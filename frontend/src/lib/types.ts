@@ -17,7 +17,14 @@ export type Score = {
 
 // A ready-made line comes with every ball. If the AI writes a better one, it follows a second or
 // two later, as its own message
-export type Commentary = { text: string; source: 'template' | 'ai'; voice: 'calm' | 'loud' }
+type Source = 'template' | 'ai'
+export type Commentary = {
+  text: string // English
+  hinglish?: string
+  source: Source // of the English line
+  hinglishSource?: Source // the AI writes Hinglish only while a fan reads it. Missing: a template
+  voice: 'calm' | 'loud'
+}
 
 export type Ball = {
   type: 'ball'
@@ -71,6 +78,8 @@ export type Message =
   | ({ type: 'leaderboard' } & OverResult)
   | ({ type: 'chat' } & ChatMessage)
   | ({ type: 'innings_summary'; loopNo: number } & Summary)
+  | ({ type: 'match_preview'; loopNo: number } & Preview)
+  | { type: 'voice'; seq: number; clip: number | null } // null: play a recording
   | ({ type: 'win_chance'; loopNo: number } & WinPoint)
   | ChatReply
 
@@ -96,6 +105,12 @@ export type Highlight = { caption: string } & (
     } & Person)
 )
 export type Summary = { innings: number; text: string; highlights: Highlight[] }
+
+// Written by the AI when a match begins: backend/app/ai/preview.py
+export type Preview = { text: string; players: (Person & { team: string; why: string })[] }
+
+/** GET /summary: everything the AI has told about one match. */
+export type Told = { preview: Preview | null; summaries: Summary[] }
 
 // After one over: how likely the first of the two teams wins, in per cent, and a sentence why
 export type WinPoint = { innings: number; over: number; chance: number; why: string }

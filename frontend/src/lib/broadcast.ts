@@ -7,6 +7,7 @@ import type { Ball, Commentary, Person } from './types'
 
 export type Graphic =
   | { kind: 'result'; loopNo: number }
+  | { kind: 'preview' }
   | { kind: 'break'; team: string; score: Ball['score'] }
   | { kind: 'out'; player: Person; how: string; runs: number; balls: number; pair: number[] }
   | { kind: 'milestone'; player: Person; runs: number; balls: number; fours: number; sixes: number }
@@ -18,6 +19,7 @@ export type Graphic =
 export const STAYS: Record<Graphic['kind'], number> = {
   result: 20_000,
   break: 20_000,
+  preview: 10_000,
   out: 10_000, // the next batter comes in after 3 of them
   milestone: 8_000,
   numbers: 7_000,

@@ -1,17 +1,24 @@
 import { useState } from 'react'
 import { Empty, QuietButton } from '../components'
+import { LANG, sourceOf, useLanguage, wordsOf } from '../lib/language'
 import { kindOf } from '../lib/shots'
 import { scoreText } from '../lib/stats'
 import type { Ball, Summary } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
 import { COMMENTATORS } from './OnAir'
+import PreviewLine from './Preview'
 import Story from './Story'
 import SummaryCard, { useSummaries } from './SummaryCard'
 
 const PAGE = 40
 
-export default function Feed() {
+type Props = {
+  replay: Ball | null // the one the ground plays again right now
+  onReplay: (ball: Ball) => void
+}
+
+export default function Feed({ replay, onReplay }: Props) {
   const balls = useMatch((match) => match.balls)
   const liveSince = useMatch((match) => match.liveSince)
   const [count, setCount] = useState(PAGE)
@@ -38,6 +45,8 @@ export default function Feed() {
           Watch the story of {summaries[0].ball.score.battingTeam}'s innings
         </button>
       )}
+      {/* From the break on, the story of the first innings is the better thing to read */}
+      {summaries[0]?.ball.loopNo !== balls[0].loopNo && <PreviewLine key={balls[0].loopNo} />}
       <ol>
         {balls.slice(0, count).map((ball, place) => (
           <li key={ball.seq} className={ball.seq > liveSince ? 'feed-new' : ''}>
@@ -49,7 +58,12 @@ export default function Feed() {
                   <SummaryCard key="story" {...one} onOpen={() => setStory(one)} />
                 ),
             )}
-            <Row ball={ball} waiting={aiIsOn && place < 3 && ball.seq > liveSince} />
+            <Row
+              ball={ball}
+              waiting={aiIsOn && place < 3 && ball.seq > liveSince}
+              playing={replay?.seq === ball.seq}
+              onReplay={onReplay}
+            />
             </div>
           </li>
         ))}
@@ -64,23 +78,49 @@ export default function Feed() {
   )
 }
 
-function Row({ ball, waiting }: { ball: Ball; waiting: boolean }) {
-  const { text, source, voice } = ball.commentary
+type RowProps = {
+  ball: Ball
+  waiting: boolean
+  playing: boolean
+  onReplay: (ball: Ball) => void
+}
+
+/** One ball. A tap anywhere on it, and the ground plays it again. */
+function Row({ ball, waiting, playing, onReplay }: RowProps) {
+  const language = useLanguage((state) => state.language)
+  const source = sourceOf(ball.commentary, language)
   const kind = kindOf(ball)
   const big = kind !== 'dot' && kind !== 'run'
   return (
-    <div className="flex gap-3 border-t border-line py-3">
-      <div className="grid w-9 shrink-0 content-start justify-items-center gap-1.5">
+    <div
+      className={`group relative flex gap-3 border-t border-line py-3 transition-colors ${playing ? 'bg-fill' : 'hover:bg-fill/50'}`}
+    >
+      {/* Its ::after lies over the whole row, so all of it can be tapped */}
+      <button
+        onClick={() => onReplay(ball)}
+        aria-label={`Play ball ${ball.over - 1}.${ball.ball} again`}
+        className="grid w-9 shrink-0 cursor-pointer content-start justify-items-center gap-1.5 after:absolute after:inset-0"
+      >
         <BallChip ball={ball} />
-        <span className="text-xs text-faint tabular-nums">
+        <span className="relative text-xs text-faint tabular-nums">
+          {/* Always there for the big ones, or nobody would find out */}
+          <svg
+            viewBox="0 0 10 12"
+            aria-hidden
+            className={`absolute top-1/2 right-full mr-1 h-2 w-1.5 -translate-y-1/2 fill-current transition-opacity ${playing ? 'text-ink' : big ? '' : 'opacity-0 group-hover:opacity-100'}`}
+          >
+            <path d="M0 0l10 6-10 6z" />
+          </svg>
           {ball.over - 1}.{ball.ball}
         </span>
-      </div>
+      </button>
       {/* key: when the AI's line replaces the ready-made one, it fades in */}
-      <div key={source} className={`min-w-0 ${source === 'ai' ? 'ai-line' : ''}`}>
-        <p className={`text-pretty ${big ? 'font-medium text-ink' : 'text-soft'}`}>{text}</p>
+      <div key={source + language} className={`min-w-0 ${source === 'ai' ? 'ai-line' : ''}`}>
+        <p lang={LANG[language]} className={`text-pretty ${big ? 'font-medium text-ink' : 'text-soft'}`}>
+          {wordsOf(ball.commentary, language)}
+        </p>
         {source === 'ai' ? (
-          <p className="mt-1 text-xs text-faint">{COMMENTATORS[voice]}</p>
+          <p className="mt-1 text-xs text-faint">{COMMENTATORS[ball.commentary.voice]}</p>
         ) : (
           waiting && <p className="ai-coming mt-1 text-xs text-faint">AI commentary coming…</p>
         )}

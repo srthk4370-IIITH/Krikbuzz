@@ -129,7 +129,9 @@ function afterBall(state: MatchState, ball: Ball): MatchState {
 
 /** The AI's line for a ball we have. Fans who come later get it with the ball itself. */
 function afterCommentary(state: MatchState, seq: number, line: Commentary): MatchState {
-  const balls = state.balls.map((ball) => (ball.seq === seq ? { ...ball, commentary: line } : ball))
+  const balls = state.balls.map((ball) =>
+    ball.seq === seq ? { ...ball, commentary: { ...ball.commentary, ...line } } : ball,
+  )
   return { ...state, balls }
 }
 
@@ -140,8 +142,8 @@ export function afterMessage(state: MatchState, message: Message): MatchState {
     case 'ball':
       return afterBall(state, message)
     case 'commentary': {
-      const { seq, text, source, voice } = message
-      return afterCommentary(state, seq, { text, source, voice })
+      const { type: _, seq, ...line } = message // without Hinglish in it, the ball keeps its own
+      return afterCommentary(state, seq, line)
     }
     case 'chat':
       return { ...state, chat: mergeChat(state.chat, [message]) }

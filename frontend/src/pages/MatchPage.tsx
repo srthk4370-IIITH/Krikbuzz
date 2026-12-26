@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Panel, useMedia, Waiting } from '../components'
 import AskBar from '../features/AskBar'
@@ -16,10 +16,11 @@ import Scoreboard, { ScoreLine } from '../features/Scoreboard'
 import ScorecardPanel from '../features/ScorecardPanel'
 import Stage from '../features/Stage'
 import { api } from '../lib/api'
-import { lastSeen, saveSeen, WORTH_IT } from '../lib/catchup'
+import { lastSeen, momentText, saveSeen, WORTH_IT } from '../lib/catchup'
 import { chatReply, connectionLost } from '../lib/chat'
 import { liveScorecard } from '../lib/lastScorecard'
 import { connect } from '../lib/socket'
+import { voiceArrived } from '../lib/sound'
 import { scoreText } from '../lib/stats'
 import type { Ball, Prediction, WinChance } from '../lib/types'
 import { isVisible } from '../lib/watching'
@@ -89,7 +90,7 @@ const CORNER = { width: 176, height: 84 } // the small ground, next to a table o
 
 function Wide({ view }: { view: View }) {
   const intro = useIntro(view === 'live')
-  const [replay, setReplay] = useState<Ball | null>(null)
+  const { replay, quiet, tapped, show, tap } = useReplay()
   const roomy = useMedia('(min-width: 1360px)')
   const { innerWidth, innerHeight } = useWindow()
   const [left, right] = roomy ? [336, 340] : [272, 296]
@@ -105,12 +106,12 @@ function Wide({ view }: { view: View }) {
   const middle = { left: left + 32, right: right + 32 }
   return (
     <div className="absolute inset-0 overflow-hidden">
-      <Stage inset={inset} small={!live} entering={intro} replay={replay} />
+      <Stage inset={inset} small={!live} entering={intro} replay={replay} quiet={quiet} />
       <Intro on={intro} />
 
       <Appear on={!intro && live} className="absolute top-20 bottom-4 left-5" style={{ width: left }}>
         <section aria-label="Ball by ball" className="h-full overflow-y-auto fade-end pr-2 pb-8 [scrollbar-width:none]">
-          <Feed />
+          <Feed replay={replay} onReplay={tap} />
         </section>
       </Appear>
       <Appear on={!intro} delay={0.08} className="absolute top-20 right-4 bottom-4 flex flex-col gap-3" style={{ width: right }}>
@@ -137,8 +138,11 @@ function Wide({ view }: { view: View }) {
         style={middle}
       >
         {/* While a replay runs, the ground belongs to it */}
-        <div className="pointer-events-none! absolute inset-x-0 bottom-full">{live && !replay && <Broadcast />}</div>
-        <CatchUp onShow={setReplay} />
+        <div className="pointer-events-none! absolute inset-x-0 bottom-full">
+          {live && !replay && <Broadcast />}
+          <Again ball={tapped ? replay : null} />
+        </div>
+        <CatchUp onShow={show} />
         <div className="pointer-events-none! mb-4">
           <OnAir />
         </div>
@@ -177,6 +181,59 @@ function Wide({ view }: { view: View }) {
   )
 }
 
+const REPLAY = 3200 // ms: the longest flight, and time to read the word
+
+/** The ball the ground plays again, for "Catch me up" and for a tap in the list. */
+function useReplay() {
+  const [now, setNow] = useState<{ ball: Ball | null; tapped: boolean; quiet: number }>({
+    ball: null,
+    tapped: false,
+    quiet: 0,
+  })
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const put = useCallback((ball: Ball | null, tapped: boolean) => {
+    clearTimeout(timer.current)
+    const newest = useMatch.getState().balls[0]?.seq ?? 0
+    // The ground has shown everything up to the ball where the replay began
+    setNow((old) => (old.ball || !ball ? { ...old, ball, tapped } : { ball, tapped, quiet: newest }))
+  }, [])
+  const show = useCallback((ball: Ball | null) => put(ball, false), [put])
+  const tap = useCallback(
+    (ball: Ball) => {
+      put(ball, true)
+      timer.current = setTimeout(() => put(null, false), REPLAY)
+    },
+    [put],
+  )
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return { replay: now.ball, tapped: now.tapped, quiet: now.quiet, show, tap }
+}
+
+/** Which ball is played again. Without it, a fan could take it for a live one. */
+function Again({ ball }: { ball: Ball | null }) {
+  return (
+    <AnimatePresence>
+      {ball && (
+        <motion.p
+          key={ball.seq}
+          initial={{ opacity: 0, filter: 'blur(8px)' }}
+          animate={{ opacity: 1, filter: 'blur(0px)' }}
+          exit={{ opacity: 0, filter: 'blur(8px)' }}
+          transition={{ duration: 0.5, ease: SOFT }}
+          className="absolute inset-x-0 bottom-0 bg-radial-[closest-side] from-night/90 via-night/65 to-transparent py-4 text-center text-soft tabular-nums"
+        >
+          Replay, {ball.over - 1}.{ball.ball}: <b className="font-semibold text-ink">{momentText(ball)}</b>
+        </motion.p>
+      )}
+    </AnimatePresence>
+  )
+}
+
+function glideTo(top: number) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+  scrollTo({ top, behavior: calm ? 'auto' : 'smooth' })
+}
+
 const SOFT = [0.22, 1, 0.36, 1] as const
 
 function BackToLive() {
@@ -203,7 +260,7 @@ const CANVAS = 452
 const PHONE = { top: 240, right: 0, bottom: 8, left: 0 }
 
 function Narrow({ view }: { view: View }) {
-  const [replay, setReplay] = useState<Ball | null>(null)
+  const { replay, quiet, tapped, show, tap } = useReplay()
   const [entering, setEntering] = useState(view === 'live')
   const { innerWidth } = useWindow()
   useEffect(() => {
@@ -211,6 +268,19 @@ function Narrow({ view }: { view: View }) {
     return () => clearTimeout(timer)
   }, [])
   useEffect(() => scrollTo(0, 0), [view])
+  // The list is below the ground: go up, play it, and come back to where the fan was reading
+  const readingAt = useRef<number | null>(null)
+  const tapBelow = (ball: Ball) => {
+    if (scrollY < 120) return tap(ball)
+    readingAt.current = scrollY
+    glideTo(0)
+    setTimeout(() => tap(ball), 500) // when the ground is there
+  }
+  useEffect(() => {
+    if (replay || readingAt.current === null) return
+    if (scrollY < 20) glideTo(readingAt.current) // not if they have gone somewhere else themselves
+    readingAt.current = null
+  }, [replay])
   const live = view === 'live'
   const inset = useMemo(
     () => (live ? PHONE : { top: 4, right: innerWidth - 104, bottom: CANVAS - 68, left: 4 }),
@@ -219,24 +289,27 @@ function Narrow({ view }: { view: View }) {
   return (
     <div className="relative mx-auto max-w-2xl pb-44">
       <div className="absolute inset-x-0 top-0" style={{ height: CANVAS }}>
-        <Stage inset={inset} small={!live} entering={entering} replay={replay} />
+        <Stage inset={inset} small={!live} entering={entering} replay={replay} quiet={quiet} />
       </div>
       {live ? (
         <div key="live" className="animate-arrive px-3 pt-3">
           <div className="pointer-events-none relative" style={{ height: CANVAS - 12 }}>
             <Scoreboard />
-            <div className="absolute inset-x-0 bottom-0">{!replay && <Broadcast />}</div>
+            <div className="absolute inset-x-0 bottom-0">
+              {!replay && <Broadcast />}
+              <Again ball={tapped ? replay : null} />
+            </div>
           </div>
           <OnAir />
           <Panel className="relative mt-4 px-4 py-4" aria-label="Predict">
             <PredictPanel />
           </Panel>
           <section aria-label="Ball by ball" className="mt-5 px-1">
-            <Feed />
+            <Feed replay={replay} onReplay={tapBelow} />
           </section>
           <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-10 bg-linear-to-t from-night via-night/85 to-transparent px-3 pt-8 pb-3">
             <GuessResult />
-            <CatchUp onShow={setReplay} />
+            <CatchUp onShow={show} />
             <AskBar />
           </div>
         </div>
@@ -350,7 +423,8 @@ function useLiveMatch() {
           if (result) showGuessResult(result)
           askAgain('predictions', 'leaderboard')
         }
-        if (message.type === 'innings_summary') askAgain('summary')
+        if (message.type === 'innings_summary' || message.type === 'match_preview') askAgain('summary')
+        if (message.type === 'voice') voiceArrived(message.seq, message.clip)
         if (message.type === 'win_chance') {
           queryClient.setQueryData<WinChance>(['win-chance', message.loopNo], (old) => withPoint(old, message))
         }

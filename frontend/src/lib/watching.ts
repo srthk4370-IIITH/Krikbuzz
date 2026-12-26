@@ -5,7 +5,15 @@
 const IDLE = 10 * 60_000
 const SIGNS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']
 
-export const isVisible = () => document.visibilityState === 'visible'
+// The floating score shows the commentary as well, so whoever has it open sees it, whatever tab is
+// in front: features/Floating.tsx
+let floating = false
+export function setFloating(open: boolean) {
+  floating = open
+  document.dispatchEvent(new Event('visibilitychange')) // everybody who asked has to look again
+}
+
+export const isVisible = () => floating || document.visibilityState === 'visible'
 
 /** Calls onChange each time the answer changes, until you call the function it returns. */
 export function watchFan(onChange: (watching: boolean) => void): () => void {

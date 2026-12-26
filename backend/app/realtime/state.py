@@ -64,6 +64,8 @@ class LiveMatch:
             return
         for row in await models.Commentary.filter(match_id="demo", seq__gte=first):
             line = {"text": row.text, "source": "ai", "voice": row.voice}
+            if row.hinglish:  # only if somebody read Hinglish at that moment
+                line |= {"hinglish": row.hinglish, "hinglishSource": "ai"}
             self.window.replace_commentary(row.seq, line)
 
     async def balls_after(self, seq: int) -> list[tuple[Ball, datetime]]:

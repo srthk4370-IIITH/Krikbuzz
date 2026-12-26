@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { Mark } from './components'
 import Bell from './features/Bell'
+import FloatButton from './features/Floating'
 import { useSession } from './lib/session'
 import AuthPage from './pages/AuthPage'
 import MatchPage from './pages/MatchPage'
@@ -68,6 +69,9 @@ function Header() {
   const user = useSession((session) => session.user)
   const logOut = useSession((session) => session.logOut)
   const queryClient = useQueryClient()
+  const { pathname } = useLocation()
+  // Only where the balls come in: the match page and its menu
+  const live = pathname === '/season' || (pathname.startsWith('/match/demo') && !pathname.includes('history'))
   const tab =
     'press grid min-h-11 place-items-center rounded-lg px-3 text-sm font-medium text-soft hover:text-ink aria-[current=page]:bg-white/14 aria-[current=page]:text-ink lg:min-h-9'
   const quiet = 'grid min-h-11 place-items-center px-2 text-sm text-soft transition-colors hover:text-ink'
@@ -85,6 +89,7 @@ function Header() {
         ))}
       </nav>
       <div className="ml-auto flex min-w-0 items-center gap-1">
+        {live && <FloatButton />}
         {user ? (
           <>
             <Bell />

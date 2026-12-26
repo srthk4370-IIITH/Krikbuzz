@@ -11,10 +11,13 @@ import { turningPoint } from '../lib/winChance'
 import { useMatch } from '../store/match'
 import { useLeaderboard } from './LeaderboardPanel'
 import PlayerName, { usePlayer } from './PlayerName'
+import { usePreview } from './Preview'
 import { useMatchInfo } from './Scoreboard'
 import Story from './Story'
 import { useSummaries } from './SummaryCard'
 import { useWinChance } from './WinBar'
+
+let previewed = 0 // the match whose preview was on. Not state: this page part comes and goes
 
 type OnScreen = { graphic: Graphic; seq: number }
 
@@ -41,6 +44,20 @@ export default function Broadcast() {
     return () => clearTimeout(timer)
   }, [now])
 
+  // The preview comes some seconds after the first ball, while the result of the match before is
+  // still there. So it waits until nothing else is on. Once for each match
+  const preview = usePreview()
+  const loopNo = balls[0]?.loopNo ?? 0
+  const due = preview !== null && balls[0]?.innings === 1 && !now
+  useEffect(() => {
+    if (!due || previewed === loopNo) return
+    const timer = setTimeout(() => {
+      previewed = loopNo
+      setNow({ graphic: { kind: 'preview' }, seq: useMatch.getState().balls[0].seq })
+    }, 900) // the one before has to dissolve first
+    return () => clearTimeout(timer)
+  }, [due, loopNo])
+
   return (
     <div aria-live="polite" className="pointer-events-none flex justify-center">
       <AnimatePresence mode="wait">
@@ -65,6 +82,8 @@ function Show({ graphic }: { graphic: Graphic }) {
   switch (graphic.kind) {
     case 'result':
       return <Result loopNo={graphic.loopNo} />
+    case 'preview':
+      return <Before />
     case 'duel':
       return <Duel {...graphic} />
     case 'break':
@@ -141,6 +160,25 @@ function Over({ innings, over, runs, wickets }: Extract<Graphic, { kind: 'over' 
           </span>
         </p>
       )}
+    </Card>
+  )
+}
+
+/** The match begins: who to watch. Only the two: the whole text would hide the ground, and it is in
+    the list on the left. */
+function Before() {
+  const preview = usePreview()
+  if (!preview) return null
+  return (
+    <Card title="Watch today">
+      {preview.players.map((player) => (
+        <div key={player.id} className="max-w-60">
+          <Big>
+            <PlayerName {...player} />
+          </Big>
+          <p className="mt-1 text-sm text-balance text-soft max-sm:hidden">{player.why}</p>
+        </div>
+      ))}
     </Card>
   )
 }

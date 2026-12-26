@@ -110,6 +110,7 @@ async def summaries(loop: models.Loop, innings: int | None) -> dict:
         query = query.filter(innings=innings)
     return {
         "loopNo": loop.loop_no,
+        "preview": loop.preview,  # null if nobody was watching at the start
         "summaries": [
             {"innings": row.innings, "text": row.text, "highlights": row.highlights}
             for row in await query.order_by("innings")
@@ -131,6 +132,12 @@ async def win_chances(loop: models.Loop) -> dict:
             for row in rows
         ],
     }
+
+
+async def voice_clip(clip_id: int) -> bytes | None:
+    """The mp3 of one shout."""
+    clip = await models.VoiceClip.get_or_none(id=clip_id)
+    return clip and bytes(clip.audio)
 
 
 # ---------- Finished T20s ----------

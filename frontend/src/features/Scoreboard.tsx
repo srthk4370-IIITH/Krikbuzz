@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { seasonOf } from '../lib/broadcast'
 import { liveScorecard } from '../lib/lastScorecard'
-import { ballsLeft, batting, bowling, inningsBalls, scoreText } from '../lib/stats'
+import { ballsLeft, batting, bowling, inningsBalls, overBalls, scoreText } from '../lib/stats'
 import type { MatchInfo } from '../lib/types'
 import { useMatch } from '../store/match'
 import BallChip from './BallChip'
@@ -40,13 +40,7 @@ export default function Scoreboard() {
     )
   }
 
-  // The balls of the over that is on, or of the one that has just ended. Oldest first
-  const thisOver = balls
-    .filter(
-      (ball) =>
-        ball.loopNo === newest.loopNo && ball.innings === newest.innings && ball.over === newest.over,
-    )
-    .reverse()
+  const thisOver = overBalls(balls)
   // Between two innings the score is already the new one, and the newest ball still an old one
   const sameInnings = newest && score.overs !== '0.0'
   const innings = sameInnings ? inningsBalls(balls, newest.loopNo, newest.innings) : null

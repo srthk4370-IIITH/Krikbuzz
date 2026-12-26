@@ -24,6 +24,8 @@ class Client:
     # False while their tab is hidden, or nobody has touched it for 10 minutes. The website tells
     # us. It starts as True, so a program that never says anything counts as a fan who watches
     active: bool = True
+    hinglish: bool = False  # they read the commentary in Hinglish. The website tells us that too
+    sound: bool = False  # they have the commentator's voice on
 
 
 class Hub:
@@ -59,6 +61,14 @@ class Hub:
     def watching(self) -> int:
         """How many fans really look at the page. The AI only works for them."""
         return sum(client.active for client in self.clients)
+
+    def hinglish(self) -> int:
+        """How many of those read Hinglish. Without them, the AI writes only English."""
+        return sum(client.active and client.hinglish for client in self.clients)
+
+    def listening(self) -> int:
+        """How many have the sound on. Without them, the voice says nothing."""
+        return sum(client.active and client.sound for client in self.clients)
 
 
 hub = Hub()

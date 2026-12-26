@@ -65,6 +65,24 @@ def test_step3_first_day_and_no_money():
     assert budget.allowed([day("2026-12-26", 2.60)], TODAY, 1.0) is False
 
 
+def test_the_voice_has_its_own_share():
+    limit = 0.15 * 2.30 / 16
+    seconds = limit / budget.PRICE_VOICE
+    rows = [day(*one) for one in BEFORE]
+    assert budget.allowed_voice(rows, TODAY) is True
+    today = day("2026-12-28", 0.10)
+    today.voice_ms = round(seconds * 1000) - 50
+    assert budget.allowed_voice([*rows, today], TODAY) is True, "The texts don't count here"
+    today.voice_ms += 100
+    assert budget.allowed_voice([*rows, today], TODAY) is False
+    assert budget.allowed([*rows, today], TODAY, 0.7) is True, "The voice doesn't count here"
+    today.tokens_in = 1_300_000  # $0.13, and the voice $0.02: together more than $0.14375
+    assert budget.allowed([*rows, today], TODAY, 1.0) is False
+    # What the voice cost yesterday is gone today
+    rows[0].voice_ms = 1_000_000  # $0.25
+    assert budget.left_this_morning(rows, TODAY) == pytest.approx(2.05)
+
+
 def test_step4_never_raises(monkeypatch):
     class Away:
         @staticmethod
@@ -73,6 +91,7 @@ def test_step4_never_raises(monkeypatch):
 
     monkeypatch.setattr(budget, "AiDay", Away)
     asyncio.run(budget.add(540, 50))
+    asyncio.run(budget.add_voice(3.2))
 
 
 def test_step5_may_spend(monkeypatch):

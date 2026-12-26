@@ -49,13 +49,58 @@ LINES = {
     "runout": ["Run out! {fielder} catches {out} short.",
                "Mix-up in the middle, and {out} is run out by {fielder}."],
 }
+# READ: Hinglish, as Indian fans write it in a chat: Hindi in our letters, cricket words in English.
+# The same kinds as above, but not translations: each language says it in its own way
+HINGLISH = {
+    "dot": [
+        "{bowler} ki tight ball. Koi run nahi.",
+        "{batter} ne bas rok diya. Dot ball.",
+        "Badhiya ball {bowler} ki! {batter} kuch nahi kar paaye.",
+        "Seedha fielder ke haath mein. Koi run nahi.",
+    ],
+    "one": [
+        "{batter} ne {region} ki taraf khela, aaram se single.",
+        "{region} ki taraf halka sa push, aur ek run.",
+        "{region} pe khela aur bhaag ke single le liya.",
+    ],
+    "two": [
+        "{batter} ne {region} pe gap nikaala, do run!",
+        "Kya running hai! Do run aur, {region} se.",
+    ],
+    "three": [
+        "{region} pe fielder ne rok to liya, par tab tak teen run!",
+        "{batter} ne {region} pe khaali jagah dhoondhi. Teen run!",
+    ],
+    "four": [
+        "Chauka! {batter} ne {region} pe gap dhoondh liya.",
+        "{batter} ka shot, aur ball {region} pe boundary ke paar. Chauka!",
+        "{bowler} ki dheeli ball, aur {batter} ne saza de di. Chauka!",
+    ],
+    "six": [
+        "Chhakka! {batter} ne {region} ke upar se uda diya.",
+        "Yeh gayi, {region} ke bahut upar se! {batter} ka chhakka!",
+        "{bowler} ko {batter} ka jawaab: {region} ke upar se chhakka!",
+    ],
+    "wide": ["{bowler} ki ball wide. Ek extra run.", "Line bhatak gaye {bowler}. Wide ball."],
+    "noball": ["{bowler} ki no-ball.", "{bowler} ka pair line ke bahar. No-ball!"],
+    "bowled": ["Bowled! {bowler} ne {out} ke stumps uda diye.",
+               "{out} chooke, {bowler} nahi. Bowled!"],
+    "caught": ["Catch out! {fielder} ne pakad liya, {out} ko jaana hoga.",
+               "Hawa mein ball, aur {fielder} ke haath mein! {bowler} ko mila {out} ka wicket!"],
+    "lbw": ["LBW! {bowler} ne {out} ko stumps ke saamne phansa liya.",
+            "Ungli upar gayi! {out} lbw out."],
+    "stumped": ["Stumped! {fielder} ki tezi ke aage {out} ki nahi chali.",
+                "{bowler} ne {out} ko bahar bulaya, baaki kaam {fielder} ne kar diya. Stumped!"],
+    "runout": ["Run out! {fielder} ne {out} ko crease ke bahar pakda.",
+               "Beech pitch pe gadbad, aur {fielder} ne {out} ko run out kar diya!"],
+}
 RUN_NAMES = {0: "dot", 1: "one", 2: "two", 3: "three", 4: "four", 6: "six"}
 
 
-def template_line(state: MatchState, ball: Ball) -> str:
-    """The line for this ball."""
+def template_line(state: MatchState, ball: Ball, lines: dict = LINES) -> str:
+    """The line for this ball. lines: LINES for English, or HINGLISH."""
     kind = ball.wicket_type or ball.extra_type or RUN_NAMES[ball.runs_bat]
-    variants = LINES[kind]
+    variants = lines[kind]
     # READ: seq picks the variant, not a random number. The same ball then gets the same
     # line on every backend and after every restart, so we never need to save it
     line = variants[ball.seq % len(variants)]
@@ -67,6 +112,9 @@ def template_line(state: MatchState, ball: Ball) -> str:
         region=REGIONS.get(ball.zone, "the leg side"),
     )
     if ball.extra_type == "noball" and ball.runs_bat:
-        unit = "run" if ball.runs_bat == 1 else "runs"
-        text += f" And {ball.runs_bat} {unit} off the bat."
-    return text
+        if lines is HINGLISH:
+            text += f" Aur bat se {ball.runs_bat} run bhi."
+        else:
+            unit = "run" if ball.runs_bat == 1 else "runs"
+            text += f" And {ball.runs_bat} {unit} off the bat."
+    return text[0].upper() + text[1:]  # "cover ki taraf..." begins with a place

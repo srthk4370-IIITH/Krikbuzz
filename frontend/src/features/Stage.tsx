@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Ground, type Inset } from '../lib/ground'
 import { type Kind, shotOf } from '../lib/shots'
+import { shout } from '../lib/sound'
 import type { Ball } from '../lib/types'
 import { useMatch } from '../store/match'
 
@@ -8,11 +9,12 @@ type Props = {
   inset: Inset
   small: boolean // the ground is in the corner, next to a table or a graph
   entering: boolean // the intro is on
-  replay: Ball | null // "Catch me up" shows this ball, instead of the live ones
+  replay: Ball | null // this ball again, instead of the live ones
+  quiet: number // live balls up to this one were shown before the replay: not a second time
 }
 
 /** The ground, and the big word over it after a four, a six or a wicket. */
-export default function Stage({ inset, small, entering, replay }: Props) {
+export default function Stage({ inset, small, entering, replay, quiet }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const ground = useRef<Ground>(null)
   const balls = useMatch((match) => match.balls)
@@ -44,12 +46,14 @@ export default function Stage({ inset, small, entering, replay }: Props) {
   }, [balls, newest])
 
   const seq = shown?.seq
+  const live = !replay
   useEffect(() => {
-    if (!shown) return
+    if (!shown || (live && shown.seq <= quiet)) return
     ground.current!.play(shotOf(shown))
     if (shown.events.includes('over_end')) ground.current!.sweep()
+    if (!live || shown.seq > liveSince) shout(shown, !live) // not for the ball from before we came
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each ball, not again when the AI's line arrives
-  }, [seq])
+  }, [seq, live])
 
   const shot = shown && shotOf(shown)
   return (
@@ -60,8 +64,8 @@ export default function Stage({ inset, small, entering, replay }: Props) {
         aria-label={shot ? `The ground. Last ball: ${describe(shot.kind, shot.region)}` : 'The ground'}
         className="absolute inset-0 size-full cursor-grab touch-pan-y active:cursor-grabbing"
       />
-      {!small && shown && (replay || shown.seq > liveSince) && (
-        <Moment key={shown.seq} ball={shown} inset={inset} />
+      {!small && shown && (replay || shown.seq > Math.max(liveSince, quiet)) && (
+        <Moment key={`${shown.seq} ${live}`} ball={shown} inset={inset} />
       )}
     </>
   )

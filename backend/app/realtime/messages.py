@@ -7,7 +7,7 @@ sockets here. The REST API will use ball_message too, so both always look the sa
 import json
 from datetime import datetime
 
-from app.ai.templates import template_line
+from app.ai.templates import HINGLISH, template_line
 from app.engine.rules import events_for, is_legal
 from app.engine.scorecard import batter_view, bowler_view, player_view, score_view
 from app.engine.types import Ball, InningsState, MatchState
@@ -60,6 +60,7 @@ def ball_message(
         "score": score_part(state, inn, short_names),
         "commentary": {
             "text": template_line(state, ball),
+            "hinglish": template_line(state, ball, HINGLISH),  # the fan picks one of the two
             "source": "template",
             "voice": "loud" if LOUD.intersection(events) else "calm",
         },

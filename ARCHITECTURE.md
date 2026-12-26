@@ -10,7 +10,7 @@ The full build guide is [`docs/PRD.md`](docs/PRD.md).
 flowchart TB
   Fan[Fans' phones] <--> CF[Cloudflare Worker<br/>website files, one address]
   CF <-->|/api and /ws| Caddy
-  subgraph VM[AWS VM, Mumbai, Docker Compose]
+  subgraph VM[Azure VM, Malaysia West, Docker Compose]
     Sim[Simulator] -->|ball, internal port| Caddy[Caddy<br/>HTTPS + load balancer]
     Caddy --> B1[Backend 1<br/>API + sockets]
     Caddy --> B2[Backend 2<br/>API + sockets]
@@ -27,11 +27,11 @@ flowchart TB
 
 | Component | Job | Count |
 |---|---|---|
-| Cloudflare Worker | Serves the website; forwards `/api` and `/ws`. One address that survives moving the backend | 1 |
+| Cloudflare Worker | Serves the website; forwards `/api` and `/ws`. Limits requests per address, and lets outsiders use only the contest's endpoints. One address that survives moving the backend | 1 |
 | Caddy | HTTPS, health checks, spreads fans across backends | 1 |
 | Backend | REST API, WebSockets, ingest of balls, chat checks, Ask | 2 |
 | Simulator | Makes one ball every 2.5 s and hands it to ingest. Knows nothing else | 1 |
-| Worker | Everything after a ball: stats, prediction points, leaderboard, commentary, innings summary | 1 |
+| Worker | Everything after a ball: stats, prediction points, leaderboard, wicket alerts, and all AI texts (commentary, win chance, summary, preview) | 1 |
 | Redis | Pub/Sub between processes; chat rate limit; viewer counts | 1 |
 | Postgres | Every table. The `balls` table is the ordered log | 1 |
 
@@ -76,21 +76,29 @@ erDiagram
   loops ||--o{ balls : contains
   loops ||--o{ player_match_stats : has
   loops ||--o{ innings_stats : has
+  loops ||--o{ innings_summaries : has
+  loops ||--o{ win_chances : has
   users ||--o{ predictions : makes
   loops ||--o{ predictions : for
   users ||--o{ chat_messages : writes
+  users ||--o{ push_subscriptions : has
 ```
 
 | Table | Purpose | Key constraint |
 |---|---|---|
 | `matches` | The one `demo` match; last `seq`; the over open for predictions | |
-| `loops` | Each T20 played inside `demo`; result and final scorecard | unique (`match_id`, `loop_no`) |
+| `loops` | Each T20 played inside `demo`; result, final scorecard, and the AI's preview | unique (`match_id`, `loop_no`) |
 | `balls` | Every delivery, never edited | **unique (`match_id`, `seq`)** |
-| `commentary` | AI lines; template lines are rebuilt, not stored | unique (`match_id`, `seq`) |
+| `commentary` | AI lines, in English and sometimes Hinglish; template lines are rebuilt, not stored | unique (`match_id`, `seq`) |
 | `innings_stats`, `player_match_stats` | Fast stats, written as absolute values | unique per loop and innings or player |
+| `innings_summaries` | The AI's story of an innings, with its 3 highlights | unique (`loop_id`, `innings`) |
+| `win_chances` | Who will win, after every over, and why | unique (`loop_id`, `innings`, `over`) |
 | `predictions` | One per fan per over | **unique (`user_id`, `loop_id`, `innings`, `over`)** |
 | `chat_messages` | Chat history | index (`match_id`, `id`) |
 | `users` | Firebase uid, name, email | Role lives in the Firebase token |
+| `push_subscriptions` | Browsers that want wicket alerts, for one T20 | unique (`endpoint`) |
+| `ai_days` | Tokens and seconds of voice on each day: the AI budget | one row a day |
+| `voice_clips` | Sentences the commentator has said, as mp3, to use them again | unique (`text`) |
 | `worker_state` | Worker's cursor: last `seq` processed | |
 
 **Balls are the truth.** Scores and stats can always be rebuilt from them. A **loop** is one complete T20 inside the never-ending `demo` match, so innings stay 1 and 2 and predictions are keyed per loop.
@@ -122,8 +130,13 @@ Ingest updates the single "open over" on the match row in the same transaction t
 |---|---|
 | Commentary | Every ball ships with a template line built from its data. The worker asks the LLM for a better line using only that ball's facts, only while someone is watching. Any number not in the facts → keep the template |
 | Ask the match | An agent with read-only tools over a frozen copy of the match state. Code does arithmetic (`calculate` tool). Every number in the answer must appear in a tool result, or it retries once and then refuses |
-| Moderation | Our English and Hinglish word list, then OpenAI's moderation model. If OpenAI fails, the word list decides and the message is flagged for review |
-| Innings summary | Code picks the three highlights; the LLM only writes captions, with the same number check |
+| Moderation | Our word lists for English, Hindi and Hinglish, then OpenAI's moderation and a language model as a second judge, both at the same time. One "no" blocks. If OpenAI fails, the word lists decide |
+| Innings summary | Code picks the three highlights; the LLM tells the story and writes the captions, with the same number check |
+| Match preview | Code picks one player to watch from each team, from the saved stats; the LLM writes the words, with the same number check |
+| Win chance | A formula for each over (logistic regression over run rate and wickets, fitted on 9,000 matches of our own engine). The LLM may move it by 10 points at most, and says why in one sentence |
+| Commentator's voice | A text-to-speech model says a sentence that our code has written. At big moments, while somebody listens. If it can't, the website plays a recording |
+
+**Money:** tokens are counted per day in Postgres (`ai_days`), because three processes spend and Redis forgets. Each day may use what is left divided by the days that are left. No AI is asked while nobody watches: a hidden tab, or one untouched for 10 minutes, doesn't count as a viewer.
 
 ## 7. Failure behaviour
 
@@ -135,7 +148,7 @@ Ingest updates the single "open over" on the match row in the same transaction t
 | Redis | Short pause | Restart; backends fill gaps from Postgres |
 | Postgres | "Match paused"; reading still works | Simulator retries the same ball until saved |
 | OpenAI | Templates; word-list moderation; Ask unavailable | Automatic |
-| Whole VM | Website and last scorecard from Cloudflare | Point the Worker at the fallback host |
+| Whole VM | The website from Cloudflare, and the last scorecard from the fan's own browser | Point the Worker at the fallback host |
 
 ## 8. Trade-offs
 
@@ -145,6 +158,7 @@ Ingest updates the single "open over" on the match row in the same transaction t
 | Redis Pub/Sub | Streams | Simple; gaps are filled from Postgres anyway | Messages lost while a process is disconnected |
 | Separate simulator and worker | Leader election in the backends | Each fails alone; slow AI can't delay balls | More containers |
 | Scorecard computed in each backend | Shared copy in Redis | Fast reads; same tested code everywhere | Every process applies every ball |
+| A formula for the win chance | Playing the match to its end 400 times after every over | No CPU cost on the server, and no jumps between overs | Has to be fitted again when the odds change |
 | Agent with tools | Text retrieval (TF-IDF, vectors) | Cricket questions need sums and comparisons | Slower; more tokens |
 | Pause when Postgres is down | Keep bowling from memory | Never show a ball that wasn't saved | Visible pause |
 | Template first, AI later | AI only | Never blocks the feed; fits a tiny budget | Unwatched balls keep the template |

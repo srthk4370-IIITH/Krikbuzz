@@ -7,6 +7,7 @@
     GET /api/matches/demo/graphs?innings=1  runs per over, running total, wagon wheel
     GET /api/matches/demo/summary?innings=1  what the AI wrote when an innings ended
     GET /api/matches/demo/win-chance?loop=3  who will win, after each over
+    GET /api/matches/demo/voice/17          a shout of the commentator, mp3
     GET /api/matches/demo/history           finished T20s, newest first
     GET /api/season?season=2                points table and best players
 
@@ -19,7 +20,7 @@ remember() keeps them for a while, so many fans cost one read (cache.py).
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Path, Query, Response
 
 from app.cache import remember
 from app.engine.fixtures import fixture
@@ -171,7 +172,7 @@ async def get_summary(
     check_ready()
     if loop is None:
         if live.state is None:
-            return {"loopNo": None, "summaries": []}
+            return {"loopNo": None, "preview": None, "summaries": []}
         loop = live.state.loop_no
     row = await service.find_loop(loop)
     if row is None:
@@ -196,6 +197,16 @@ async def get_win_chance(match_id: str, loop: Positive = None):
 
     # Short: the website asks once, and then gets every new point through the WebSocket
     return await remember(("win-chance", loop), load, 2)
+
+
+@router.get("/{match_id}/voice/{clip_id}")
+async def get_voice(match_id: str, clip_id: Annotated[int, Path(ge=1, le=1_000_000)]):
+    check_match(match_id)
+    # Everybody who listens asks in the same second
+    audio = await remember(("voice", clip_id), lambda: service.voice_clip(clip_id), 60)
+    if audio is None:
+        raise AppError(404, "NOT_FOUND", "There is no such recording.")
+    return Response(audio, media_type="audio/mpeg", headers=FOREVER)
 
 
 @router.get("/{match_id}/history")
