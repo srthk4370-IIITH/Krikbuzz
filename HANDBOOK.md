@@ -498,3 +498,27 @@ Order from here: these features, then a review of everything on the laptop, then
 - All of this tried together in Chrome with a made-up AI (26 Dec): 498 unit, 104 contract, 82 website tests pass.
 - **Supabase needs all migrations up to 0008 before the new code.**
 
+**Last fixes before the final deploy (26 Dec, evening)**
+
+- **The ground jumped when a ball was played again.** The camera leans in for 2.4 s after a four, six or wicket, and a replay cut that off: 8.5% of its size in one frame. Now it follows softly (`lean` in `lib/ground.ts`, at most 1.6%), and after a replay the ground waits for the next live ball.
+- **No AI on the laptop (Saarthak):** `AI_COMMENTARY=off` in his `.env`. On the server it is `on`, and there it only works while somebody watches. Ask and the chat check still use the key when somebody uses them.
+- **Cleanup:** looked for unused functions in both halves, found none. Deleted: `frontend/README.md` (empty Vite template).
+- **Deploy order:** merge to `main`, wait for the image, add the keys to the server's `.env`, `docker compose pull`, migrate (`docker compose run --rm worker tortoise -c app.db.TORTOISE_ORM migrate`), then `docker compose up -d`. Cloudflare builds the website by itself after the push to `main`.
+
+**Final deploy: Saarthak pushes to `main` when he is ready, Claude guides (26 Dec). One step for each message.**
+
+1. Saarthak: commit, push `features`, merge into `main`, push. GitHub builds the image, Cloudflare the website (new website on the old server until step 4).
+2. Saarthak, one command from the laptop, so nobody sees the keys: `Get-Content .env | Where-Object { $_ -match '^(OPENAI_API_KEY|VAPID_PUBLIC_KEY|VAPID_PRIVATE_KEY)=' } | ssh -i $key $server "(echo; tr -d '\r') >> krikbuzz/.env"`. Then `AI_COMMENTARY=on` there.
+3. On the server: `docker compose pull`, then migrate up to 0008, before the new code runs.
+4. `docker compose up -d`, then the checks on the live link, test logins and the "Live" column in the README.
+
+**Review of the whole code before the deploy (26 Dec, evening). Nothing changed yet, Saarthak decides.**
+
+- **Scorecard after every ball: the worst one.** `MatchPage.tsx` asks for the scorecard again at every ball. That was meant for the open Scorecard tab, but now `Scoreboard` uses the same query and is always on screen. Measured: 14 requests in 30 s, about 1,700 an hour for one tab. Cloudflare's 100,000 a day are gone after about 60 tab-hours, then `/api` and `/ws` fail until 5:30 AM. Proposed: each ball only while the Scorecard tab is open and visible, else once an over.
+- **Supabase traffic.** Measured with the worker and one backend: 5.2 KB leave Postgres per ball, about 180 MB a day, 5.4 GB in 30 days. Free: 5 GB, then an email, a grace period, and 402. Proposed: in `worker/stats.py` first UPDATE, and create the row only if nothing was updated. Measured: 3.7 KB, about 3.8 GB. Compare with Supabase, Usage.
+- **No error boundary:** one crash in a panel makes the whole page empty. Proposed: a small one around the page, with "Reload".
+- **Supabase size is fine:** measured 145 bytes a ball, 143 a win chance, 122 a player's match. About 250 MB by 31 January. So no cleaning of old balls (closes that question).
+- **Nobody notices when the match stands still.** Proposed, without code: a free uptime monitor on `/api/matches`, looking for `"live"`.
+- **Test under load:** 50 guesses at once wait for the same database row as the next ball.
+- **Accepted:** logged out after one hour (token), old balls are never deleted, AI money can be used up by many signups (the cap holds).
+- **Decided by Saarthak:** only the crash screen is built (`features/Crash.tsx`, around the whole app in `main.tsx`). Scorecard after every ball: stays, nobody leaves the website open all day. Supabase traffic: stays, unless it gets too bad. Look at both usage pages now and then; the two fixes above are ready.

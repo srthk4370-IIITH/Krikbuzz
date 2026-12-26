@@ -194,8 +194,9 @@ function useReplay() {
   const put = useCallback((ball: Ball | null, tapped: boolean) => {
     clearTimeout(timer.current)
     const newest = useMatch.getState().balls[0]?.seq ?? 0
-    // The ground has shown everything up to the ball where the replay began
-    setNow((old) => (old.ball || !ball ? { ...old, ball, tapped } : { ball, tapped, quiet: newest }))
+    // The ground goes on with the next live ball. Not with one from during the replay: the next
+    // could come right behind it, and cut it off
+    setNow((old) => (old.ball || ball ? { ball, tapped, quiet: newest } : old)) // no replay, no change
   }, [])
   const show = useCallback((ball: Ball | null) => put(ball, false), [put])
   const tap = useCallback(

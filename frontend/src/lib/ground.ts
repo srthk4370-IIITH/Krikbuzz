@@ -78,6 +78,7 @@ export class Ground {
   private entered = -Infinity // when enter() was called. -Infinity: it is over
   private current: Shot | null = null
   private started = 0
+  private lean = 0 // how far the camera leans in right now. It follows push()
   private turn = 0 // how far the fan has turned the ground
   private spin = 0 // how fast it is still turning, after letting go
   private held: { id: number; x: number; time: number } | null = null
@@ -278,7 +279,7 @@ export class Ground {
   private tick(now: number) {
     const { current } = this
     const flying = current && now - this.started < DELIVERY + FLIGHT[current.kind] + 700
-    const busy = this.held || this.spin || flying || now - this.entered < ENTER || now - this.moved < MOVE || now - this.swept < SWEEP || this.push(now) > 0
+    const busy = this.held || this.spin || flying || now - this.entered < ENTER || now - this.moved < MOVE || now - this.swept < SWEEP || this.push(now) > 0 || this.lean > 0.002
     this.draw(now, Math.min(now - this.lastFrame, 100))
     this.lastFrame = now
     const next = () => (this.frame = requestAnimationFrame((time) => this.tick(time)))
@@ -305,7 +306,9 @@ export class Ground {
     const drift = this.calm ? 0 : Math.sin(now / 9000) * 0.13
     // A flight goes once around the ground, and in the middle of it we look from high above
     const flight = easeInOut(clamp((now - this.moved) / MOVE))
-    const push = this.push(now)
+    // Never at once: a replay can begin or end while the camera still leans in, and it would jump
+    this.lean += (this.push(now) - this.lean) * (1 - 0.988 ** passed)
+    const push = this.lean
     const yaw = this.turn + drift + mix(-0.9, 0, arrival) + this.way * flight * Math.PI * 2
     const pitch = mix(0.16, 0.6, arrival) + Math.sin(flight * Math.PI) * 0.5 - push * 0.07
     this.sinYaw = Math.sin(yaw)
