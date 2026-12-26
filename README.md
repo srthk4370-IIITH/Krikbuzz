@@ -29,8 +29,8 @@ More detail, tables and numbers: [ARCHITECTURE.md](ARCHITECTURE.md). Every decis
 
 | Role | Email | Password |
 |---|---|---|
-| Fan | `…` | `…` |
-| Admin | `…` | `…` |
+| Fan | `fan@exmaple.com` | `fan123` |
+| Admin | `admin@example.com` | `admin@admin` |
 
 These two are public on purpose. You can also sign up with any email address, or continue with Google.
 
