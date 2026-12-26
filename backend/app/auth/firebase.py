@@ -52,6 +52,15 @@ def get_app() -> firebase_admin.App:
     return firebase_admin.initialize_app(account, {"httpTimeout": SECONDS})
 
 
+def web_settings() -> dict:
+    """What the website needs for "Continue with Google". Neither is a secret: every website with
+    Firebase shows them. None: this server has no Firebase, and the website hides the button."""
+    if not (settings.firebase_credentials_json and settings.firebase_web_api_key):
+        return {"apiKey": None, "projectId": None}
+    project = json.loads(settings.firebase_credentials_json)["project_id"]
+    return {"apiKey": settings.firebase_web_api_key, "projectId": project}
+
+
 async def create_account(email: str, password: str, name: str) -> str:
     """Make a new account and return its uid. 409 if the email is taken."""
     app = get_app()

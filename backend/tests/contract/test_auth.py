@@ -104,3 +104,8 @@ def test_google_user_gets_a_row_only_once(api):
 def test_google_user_with_an_abusive_name(api):
     name = api.get("/api/me", headers=bearer("rude-token")).json()["user"]["name"]
     assert name.startswith("Fan") and len(name) == 7
+
+
+def test_google_settings_without_firebase(api):
+    """The website then hides the Google button."""
+    assert api.get("/api/auth/google").json() == {"apiKey": None, "projectId": None}

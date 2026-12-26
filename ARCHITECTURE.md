@@ -2,7 +2,7 @@
 
 A live cricket match centre. A simulator plays a never-ending T20 match called `demo`, one ball about every 2.5 seconds. Fans watch it live, predict overs, chat and ask questions answered by an AI that can only use our data.
 
-The full build guide is [`docs/PRD.md`](docs/PRD.md).
+The features, and the thinking behind the big decisions, are in the [README](README.md). This file has the details and the numbers. The full build guide is [`docs/PRD.md`](docs/PRD.md).
 
 ## 1. System
 
@@ -95,7 +95,7 @@ erDiagram
 | `win_chances` | Who will win, after every over, and why | unique (`loop_id`, `innings`, `over`) |
 | `predictions` | One per fan per over | **unique (`user_id`, `loop_id`, `innings`, `over`)** |
 | `chat_messages` | Chat history | index (`match_id`, `id`) |
-| `users` | Firebase uid, name, email | Role lives in the Firebase token |
+| `users` | Firebase uid, name, email. After a first login with Google, the row is made by the first request | Role lives in the Firebase token |
 | `push_subscriptions` | Browsers that want wicket alerts, for one T20 | unique (`endpoint`) |
 | `ai_days` | Tokens and seconds of voice on each day: the AI budget | one row a day |
 | `voice_clips` | Sentences the commentator has said, as mp3, to use them again | unique (`text`) |
@@ -173,3 +173,52 @@ Writes stay at one ball per 2.5 seconds, so **the database is not the bottleneck
 3. Spread reconnects with random delays, so a network blip doesn't bring everyone back in the same second.
 4. Serve snapshots and history from a CDN.
 5. Across machines, add leader election for the simulator and partition the worker by match.
+
+## 10. Measured
+
+**On the live link, 26 December 2026,** from one laptop, through Cloudflare. Each fan is one WebSocket that stays open:
+
+| | 50 fans | 800 fans |
+|---|---|---|
+| Got in | 50 | 800 |
+| Connections we cut on purpose | 7 | 0 |
+| Balls missing, or received twice | 0 and 0 | 0 and 0 |
+| Fans with a different score for the same ball | 0 | 0 |
+| Connections lost by themselves | 0 | 0 |
+| Delay from bowled to received, typical | 0.09 s | 0.26 s |
+| 95 of 100 under | 0.25 s | 0.54 s |
+| Slowest | 0.25 s | 1.66 s |
+| Connection tries that failed, and worked later | 1 | 7 of about 807 |
+
+The delays trust the laptop's clock. With 800 fans, the laptop itself was a part of the delay: it has to prepare the encryption for each connection, and to read every message in one program.
+
+**The server** has 2 processors and 4 GB. Shortly after the test with 800 fans, all six containers together used about 440 MB.
+
+**Before that, on copies of the system**
+
+| What we did | Result |
+|---|---|
+| Killed the simulator 6 times during 4 matches, 797 balls | None missing, none repeated |
+| Killed the worker 6 times, cut Postgres and Redis | Every row of statistics is the same as after a clean replay |
+| Killed one of two backends behind Caddy | Its fans were on the other one after 0.5 s |
+| 240 guesses at the moment an over began | Each one saved in time, or refused |
+| 20 chat messages from one fan at the same moment | Exactly 5 passed |
+| Added 60 ms to every database trip | Worker needed up to 2.8 s for a ball: too slow. So the server is close to the database |
+
+**Data**
+
+| | |
+|---|---|
+| Balls | 34,560 a day, 145 bytes each with the index |
+| Database on 31 January | About 250 MB, estimated from the measured rows. The free plan has 500 MB |
+| Database traffic | About 5.2 KB for a ball, 180 MB a day. The free plan has 5 GB a month, so this is close to the limit |
+| AI | About $0.00007 for a line in English, $0.00012 for both languages |
+
+## 11. Security
+
+- **Passwords** are only at Firebase. Tokens are signed, and checked on every request.
+- **Admin** is a claim inside the token, set once by a script. Never by email address.
+- **The way in:** only Cloudflare knows the key that Caddy asks for. Going straight to the server gives 403, and `/internal` gives 404 to the outside.
+- **Limits:** 1,000 requests a minute for one address at Cloudflare, 5 chat messages in 10 seconds and 5 questions a minute for one fan, counted over both backends.
+- **Wicket alerts:** only addresses of the real push services are accepted, because our server calls them.
+- **Secrets** are only in `.env` files, never in the repo or in the image.
